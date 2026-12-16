@@ -1,0 +1,12 @@
+numpy
+opencv-python-headless
+Pillow
+scipy
+PyYAML
+faster-whisper>=1.1
+yt-dlp[default,curl-cffi]
+deno
+static-ffmpeg>=3.0
+imageio-ffmpeg>=0.6
+msvc-runtime; sys_platform == "win32"
+av>=12,<17

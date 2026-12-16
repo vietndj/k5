@@ -1,0 +1,26 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kho cảnh trám</title>
+<style>
+:root{--n:#f6f4ef;--c:#1d1c1a;--p:#6c675e;--v:#ddd7ca;--m:#b4471f;--t:#fff}
+@media(prefers-color-scheme:dark){:root{--n:#171614;--c:#f1ede4;--p:#a59e91;--v:#35322c;--m:#f08a5d;--t:#211f1c}}
+*{box-sizing:border-box}body{margin:0;background:var(--n);color:var(--c);font:16px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--n);border-bottom:1px solid var(--v);padding:16px 20px}
+h1{font-size:22px;margin:0 0 10px}h1 small{font-weight:400;color:var(--p);font-size:15px}
+input{width:100%;max-width:560px;padding:11px 14px;font:inherit;border:1px solid var(--v);border-radius:8px;background:var(--t);color:var(--c)}
+nav{display:flex;gap:6px;overflow-x:auto;padding-top:10px}
+button{white-space:nowrap;font:14px/1 inherit;font-family:inherit;padding:8px 11px;border:1px solid var(--v);border-radius:8px;background:var(--t);color:var(--c);cursor:pointer}
+button i{font-style:normal;color:var(--p)}button.on{background:var(--c);color:var(--n)}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px;padding:20px;align-items:start}
+article{background:var(--t);border:1px solid var(--v);border-radius:10px;overflow:hidden}
+video{width:100%;display:block;object-fit:cover;background:#000;cursor:pointer}
+article div{padding:10px 12px 12px}article b{margin-right:8px}article span{color:var(--p);font-size:14px}p{margin:6px 0 0}.h,.d{font-size:14px;color:var(--p)}.c{font-size:14px;color:var(--m)}
+.trong{grid-column:1/-1;max-width:620px}[hidden]{display:none!important}
+</style>
+<header><h1>Kho cảnh trám <small>{{SO}} cảnh · rê chuột để xem</small></h1><input id="q" type="search" placeholder="Gõ câu nói, cảm xúc hoặc đồ vật cần tìm" aria-label="Tìm cảnh"><nav>{{LOC}}</nav></header>
+<main>{{THE}}</main>
+<script>
+const g=s=>s.toLowerCase().replace(/đ/g,'d').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const q=document.getElementById('q'),A=[...document.querySelectorAll('article')];let l='';
+function loc(){const t=g(q.value).split(' ').filter(Boolean);A.forEach(a=>{const d=a.dataset.t;a.hidden=!((!l||d.includes(l))&&(!t.length||t.filter(x=>d.includes(x)).length>=Math.ceil(t.length/2)))})}
+q.oninput=loc;document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const o=b.classList.contains('on');document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));l=o?'':b.dataset.l;if(!o)b.classList.add('on');loc()});
+document.querySelectorAll('video').forEach(v=>{v.onmouseenter=()=>v.play();v.onmouseleave=()=>v.pause();v.onclick=()=>v.paused?v.play():v.pause()});
+</script></html>

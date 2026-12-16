@@ -1,0 +1,503 @@
+# -*- coding: utf-8 -*-
+"""Quét footage nhiều máy quay (khớp bằng tiếng) và dựng theo ke_hoach.json."""
+from __future__ import annotations
+import json, math, re, subprocess, sys, threading, wave
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import nen, kho
+from nen import FF, chay
+
+FPS = 30
+KHUNG = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350)}
+# ───────────────────────────── QUÉT ─────────────────────────────
+
+
+def _tieng(f, sr=16000, ss=0.0, dai=None):
+    r = chay([FF, "-v", "error", "-ss", f"{max(0, ss):.3f}", *(["-t", f"{dai:.3f}"] if dai else []), "-i", f, "-vn", "-ac", "1", "-ar", sr, "-f", "s16le", "-"], kiem=False).stdout
+    return np.frombuffer(r[:len(r) // 2 * 2], np.int16)
+
+
+def _bao(x, sr=16000):
+    """Đường bao tiếng 100 điểm/giây, lấy độ thay đổi nên không phụ thuộc mic to hay nhỏ."""
+    n = sr // 100; a = np.abs(x[:len(x) // n * n].astype(np.float32)).reshape(-1, n).mean(1)
+    return np.diff(np.log1p(a), prepend=np.log1p(a[:1])), a
+
+
+def _khop(a, b):
+    """Độ lệch b so với a (giây), độ chắc. Dương: b bắt đầu sau a."""
+    na, nb = len(a), len(b); N = 1 << int(np.ceil(np.log2(na + nb)))
+    a = (a - a.mean()) / (a.std() + 1e-6); b = (b - b.mean()) / (b.std() + 1e-6)
+    a, b = np.clip(a, -4, 4), np.clip(b, -4, 4)
+    c = np.fft.irfft(np.fft.rfft(a, N) * np.conj(np.fft.rfft(b, N)), N)
+    lech = np.arange(-nb + 1, na); z = np.concatenate([c[-nb + 1:] if nb > 1 else c[:0], c[:na]])
+    chung = np.minimum(na, lech + nb) - np.maximum(0, lech)
+    it = min(800, .7 * min(na, nb)); z = np.where(chung >= it, z / np.sqrt(np.maximum(chung, 1)), -9)
+    j = int(z.argmax()); d = float(z[j]); r = d / math.sqrt(max(1, chung[j]))
+    z[max(0, j - 60):j + 60] = -9
+    return lech[j] / 100, d, r, d / max(1e-6, float(z.max())), chung[j] / 100
+
+
+def _may_quay(f, tt):
+    t = Path(f).stem; dau = re.split(r"[_\-\s]?\d", t)[0][:14] or t[:6]
+    return f"{dau or 'cam'} {tt['w']}x{tt['h']}" + (f" {tt['may']}" if tt["may"] else "")
+
+
+def quet(nguon, ten=None, bo_nghe=None, khong_loi=False):
+    tep = nen.tim_video(nguon)
+    if not tep: raise SystemExit("Không thấy video nào trong chỗ vừa đưa.")
+    ten = nen.ten_file(ten or Path(nguon[0]).expanduser().stem); ph = nen.lam_viec() / "Phien" / ten; ph.mkdir(parents=True, exist_ok=True)
+    nho = ph / ".nho"; nho.mkdir(exist_ok=True)
+    print(f"Đọc {len(tep)} file...", flush=True)
+    with ThreadPoolExecutor(6) as e: tts = list(e.map(nen.xem, tep))
+    clip = []
+    for f, t in sorted(((f, t) for f, t in zip(tep, tts) if t), key=lambda x: x[1]["luc"]):
+        clip.append(dict(id=f"c{len(clip) + 1:02d}", may_quay=_may_quay(f, t), **t))
+    hong = [f.name for f, t in zip(tep, tts) if not t]
+    if hong: print("Bỏ qua file không đọc được:", ", ".join(hong))
+
+    def am(c):
+        if not c["tieng"]: return None
+        p = nho / (nen.van_tay(Path(c["file"])) + ".npy")
+        if not p.exists(): np.save(p, _tieng(c["file"]))
+        return p
+    print("Nghe tiếng để khớp các máy...", flush=True)
+    with ThreadPoolExecutor(3) as e: wav = dict(zip([c["id"] for c in clip], e.map(am, clip)))
+    bao = {}; to = {}
+    for c in clip:
+        if wav[c["id"]] is not None:
+            x = np.load(wav[c["id"]], mmap_mode="r")
+            if len(x) > 16000 * 3:
+                bao[c["id"]], a = _bao(np.asarray(x)); lo, hi = np.percentile(a, [15, 92]); to[c["id"]] = round(20 * math.log10((hi + 1) / (lo + 1)), 1)
+    canh = []
+    ds = [c for c in clip if c["id"] in bao]
+    for i, a in enumerate(ds):
+        for b in ds[i + 1:]:
+            if a["may_quay"] == b["may_quay"] and a["luc"] + a["dai"] <= b["luc"] + 2: continue
+            lech, d, r, hon, chung = _khop(bao[a["id"]], bao[b["id"]])
+            gan = abs((b["luc"] - a["luc"]) - lech) < 5
+            if (d > 8 and hon > 1.35) or (gan and d > 6 and hon > 1.2): canh.append((d * min(hon, 3), a["id"], b["id"], lech, d, hon))
+    # gộp nhóm, cạnh chắc nhất trước
+    nhom = {c["id"]: {c["id"]: 0.0} for c in clip}
+    for _, a, b, lech, d, hon in sorted(canh, reverse=True):
+        A, B = nhom[a], nhom[b]
+        if A is B: continue
+        do = A[a] + lech - B[b]
+        for k, v in B.items(): A[k] = v + do; nhom[k] = A
+    ra, da = [], set(); theo = {c["id"]: c for c in clip}
+    for c in clip:
+        g = nhom[c["id"]]
+        if id(g) in da: continue
+        da.add(id(g)); m = min(g.values()); g2 = {k: round(v - m, 3) for k, v in sorted(g.items(), key=lambda t: t[1])}
+        ra.append(dict(id=f"n{len(ra) + 1}", clip=g2, dai=round(max(v + theo[k]["dai"] for k, v in g2.items()), 2)))
+    # bóc lời: mỗi nhóm chỉ nghe máy có tiếng rõ nhất, chỗ nào máy đó không thu thì nghe máy khác
+    from faster_whisper.vad import get_speech_timestamps, VadOptions
+    import wave as _w
+    dong = []
+    for n in ra:
+        n["tieng"], n["chu"] = [], []
+        phu = []
+        for k in sorted((k for k in n["clip"] if k in to), key=lambda k: -(to[k] + 4 * min(1, theo[k]["dai"] / n["dai"]))):
+            o = n["clip"][k]; doan = [(o, o + theo[k]["dai"])]
+            for a, b in phu: doan = [x for s, t in doan for x in ((s, min(t, a)), (max(s, b), t)) if x[1] - x[0] > 3]
+            for s, t in doan:
+                n["tieng"].append(dict(clip=k, tu=round(s, 3), den=round(t, 3))); phu.append((s, t))
+                if khong_loi: continue
+                x = np.asarray(np.load(wav[k], mmap_mode="r")[int((s - o) * 16000):int((t - o) * 16000)])
+                noi = get_speech_timestamps(x.astype(np.float32) / 32768, VadOptions(min_silence_duration_ms=400))
+                if sum(v["end"] - v["start"] for v in noi) < 16000 * 1.5: continue
+                p = nho / f"{wav[k].stem}_{int((s - o) * 100)}_{int((t - o) * 100)}_{bo_nghe or 'mac-dinh'}.json"
+                if not p.exists():
+                    print(f"Bóc lời {n['id']} ({(t - s) / 60:.1f} phút)...", flush=True)
+                    w = nho / "t.wav"
+                    with _w.open(str(w), "wb") as h: h.setnchannels(1); h.setsampwidth(2); h.setframerate(16000); h.writeframes(x.tobytes())
+                    nen.ghi(p, nen.boc_loi(w, bo_nghe)); w.unlink()
+                n["chu"] += [[c, round(a + s, 2), round(b + s, 2)] for c, a, b in nen.doc(p, [])]
+        n["chu"].sort(key=lambda c: c[1]); n["tieng"].sort(key=lambda c: c["tu"])
+        dong.append(f"\n=== {n['id']} · dài {n['dai'] / 60:.1f} phút · " + ("KHỚP " + str(len(n['clip'])) + " máy: " if len(n["clip"]) > 1 else "1 máy: ")
+                    + ", ".join(f"{k} ({theo[k]['may_quay']})" for k in n["clip"]))
+        dong += [f"[{a:.2f}-{b:.2f}] {t}" for t, a, b in _cau(n["chu"])] or ["(không có lời nói)"]
+    nen.ghi(ph / "quet.json", dict(ten=ten, luc=datetime.now().isoformat(timespec="seconds"), clip=clip, nhom=ra))
+    (ph / "loi.txt").write_text("\n".join(dong).strip(), encoding="utf-8")
+    for f in ph.glob("luoi_*.jpg"): f.unlink()
+
+    def o4(c):
+        cao = int(round(260 * c["h"] / c["w"] / 2)) * 2
+        ks = [nen.khung(c["file"], c["dai"] * p, 260, cao) for p in (.06, .35, .65, .93)]
+        return f"{c['id']} {Path(c['file']).name[:26]} {c['dai']:.0f}s", ks
+    with ThreadPoolExecutor(4) as e: o = list(e.map(o4, clip))
+    luoi = [nen.luoi_anh(o[i:i + 12], ph / f"luoi_{i // 12 + 1:02d}.jpg", 3, 520) for i in range(0, len(o), 12)]
+    print(f"\nPHIÊN: {ph}\n{len(clip)} clip, {sum(c['dai'] for c in clip) / 60:.1f} phút, {len({c['may_quay'] for c in clip})} loại máy quay.")
+    for n in ra:
+        tu = len(n["chu"]); print(f"  {n['id']}: {n['dai']:.0f}s, {len(n['clip'])} máy ({', '.join(n['clip'])}), {tu} chữ")
+    le = [n for n in ra if len(n["clip"]) == 1]
+    if len(le) < len(ra): print(f"{len(le)} clip đứng riêng (không trùng tiếng với máy khác): dùng làm cảnh trám hoặc đoạn riêng.")
+    print("Đọc lời:", ph / "loi.txt"); [print("Xem hình:", l) for l in luoi if l]
+    return ph
+
+
+def _cau(chu, nghi=.55, dai=170):
+    ra = []
+    for c, a, b in chu:
+        if ra and a - ra[-1][2] < nghi and len(ra[-1][0]) < dai and not re.search(r"[.?!…]$", ra[-1][0]): ra[-1][0] += " " + c; ra[-1][2] = b
+        else: ra.append([c, a, b])
+    return ra
+
+
+# ───────────────────────────── DỰNG ─────────────────────────────
+def _sua(chu, bang):
+    g = lambda s: re.sub(r"[^\w]", "", s.lower())
+    for sai, dung in (bang or {}).items():
+        s = [g(x) for x in sai.split()]; d = dung.split(); i = 0
+        if not s: continue
+        while i + len(s) <= len(chu):
+            if [g(c[0]) for c in chu[i:i + len(s)]] == s:
+                a, b = chu[i][1], chu[i + len(s) - 1][2]; duoi = re.search(r"[.,?!…]*$", chu[i + len(s) - 1][0])[0]; q = (b - a) / max(1, len(d))
+                chu[i:i + len(s)] = [[w, a + q * j, a + q * (j + 1)] for j, w in enumerate(d)]
+                if d and not re.search(r"[.,?!…]$", d[-1]): chu[i + len(d) - 1][0] += duoi
+                i += max(1, len(d))
+            else: i += 1
+    return chu
+
+
+_KHOA = threading.Lock()
+
+
+def _cat_khung(w, h, W, H, mats, zoom):
+    """Ô cắt trong hình gốc, giữ mặt ở giữa ngang và khoảng 38% từ trên xuống."""
+    s = max(W / w, H / h) * zoom; cw, ch = W / s, H / s; cx, cy = .5, .5
+    if mats:
+        M = [m for m in mats if m[2] * m[3] > .4 * mats[0][2] * mats[0][3]]
+        x0, x1 = min(m[0] for m in M), max(m[0] + m[2] for m in M)
+        if (x1 - x0) * w > cw * .92: M = mats[:1]; x0, x1 = M[0][0], M[0][0] + M[0][2]
+        cx = (x0 + x1) / 2; my = M[0][1] + M[0][3] / 2; cy = my + .12 * ch / h
+    x = min(max(cx * w - cw / 2, 0), w - cw); y = min(max(cy * h - ch / 2, 0), h - ch)
+    e = lambda v: int(v // 2 * 2)
+    return e(cw), e(ch), e(x), e(y)
+
+
+def dung(kh_file, nhap=False):
+    kh = nen.doc(kh_file) if not isinstance(kh_file, dict) else kh_file
+    if not kh.get("doan"): raise SystemExit("ke_hoach.json thiếu mục 'doan'.")
+    W, H = KHUNG.get(kh.get("khung", "9:16"), KHUNG["9:16"])
+    ph = Path(kh["phien"]) if kh.get("phien") and Path(kh["phien"]).is_dir() else nen.lam_viec() / "Phien" / str(kh.get("phien", ""))
+    q = nen.doc(ph / "quet.json") if kh.get("phien") else {"clip": [], "nhom": []}
+    theo = {c["id"]: c for c in q["clip"]}; nhom = {n["id"]: n for n in q["nhom"]}; sokho = {c["id"]: c for c in kho.so()["canh"]}
+    ten = kh.get("ten") or "video"; sac = kh.get("sac", "tu_nhien"); nhip = float(kh.get("nhip", 5)); nghi = float(kh.get("nghi_toi_da", .6))
+    tam = nen.lam_viec() / "Phien" / f".dung_{nen.ten_file(ten)}"; tam.mkdir(parents=True, exist_ok=True)
+    for f in tam.glob("*"): f.unlink()
+
+    nen_hinh, tram, loi, chu_ra = [], [], [], []   # nen_hinh: [khung đầu, số khung, nguồn, giây nguồn, zoom]
+    vt = 0; xoay = {}
+
+    def nguon(ma):
+        """'c07' | 'c07@35.5' | 'ct0012' -> (thông tin clip, giây bắt đầu, là kho)"""
+        ma, _, g = str(ma).partition("@")
+        if ma in theo: return theo[ma], float(g or 0), False
+        if ma in sokho:
+            return _canh_kho(sokho[ma]), float(g or 0), True
+        raise SystemExit(f"Không có clip hay cảnh trám mã '{ma}'.")
+
+    for so_d, d in enumerate(kh["doan"]):
+        dau_doan = vt
+        if d.get("hinh"):
+            c, g, _ = nguon(d["hinh"]); g = float(d.get("tu", g)); dai = min(float(d.get("dai") or float(d.get("den", g + 4)) - g), c["dai"] - g - .05)
+            if dai < .3: raise SystemExit(f"Đoạn {so_d + 1}: clip {d['hinh']} không đủ dài.")
+            n = round(dai * FPS); nen_hinh.append([vt, n, d["hinh"], g, 1.0])
+            if d.get("giu_tieng"): loi.append((vt, n, c["file"], g, .5))
+            vt += n; continue
+        if d.get("nhom") not in nhom: raise SystemExit(f"Đoạn {so_d + 1}: không có nhóm '{d.get('nhom')}'.")
+        n = nhom[d["nhom"]]; a0, b0 = float(d["tu"]), float(d["den"])
+        chu = [list(c) for c in n["chu"] if c[2] > a0 + .05 and c[1] < b0 - .05]
+        # các mạch nói, bỏ chỗ nghỉ dài
+        mach = []
+        if chu and kh.get("cat_nghi", True) and d.get("cat_nghi", True):
+            for c in chu:
+                if mach and c[1] - mach[-1][1] <= nghi: mach[-1][1] = c[2]
+                else: mach.append([c[1], c[2]])
+            for i, m in enumerate(mach):
+                m[0] = max(m[0] - .12, a0 - .15, 0); m[1] = min(m[1] + .24, b0 + .3, n["dai"])
+                if i and m[0] < mach[i - 1][1]: m[0] = mach[i - 1][1] = (m[0] + mach[i - 1][1]) / 2
+        else: mach = [[a0, min(b0, n["dai"])]]
+        anh_xa = []   # (giây gốc đầu, giây gốc cuối, khung ra)
+        goc_hien, tu_luc, kieu = None, 0, 0
+        for m in mach:
+            # chia mạch dài tại ranh giới chữ để đổi góc
+            moc = [m[0]]; hi = [c[1] for c in chu if m[0] + 1.5 < c[1] < m[1] - 1.5]
+            while m[1] - moc[-1] > nhip * 1.5 and (u := [h for h in hi if h > moc[-1] + nhip * .6]): moc.append(min(u, key=lambda h: abs(h - moc[-1] - nhip)))
+            moc.append(m[1])
+            for s, t in zip(moc, moc[1:]):
+                f = round((t - s) * FPS)
+                if f < 3: continue
+                co = [k for k, o in n["clip"].items() if o <= s + .02 and o + theo[k]["dai"] >= t + .05]
+                if not co: co = [k for k, o in n["clip"].items() if o <= s + .02 and o + theo[k]["dai"] > s + .3]
+                if not co: continue
+                muon = d.get("goc", "auto"); muon = [muon] if isinstance(muon, str) else muon
+                dung_goc = [k for k in muon if k in co] or [k for k in co if k not in kh.get("bo_goc", [])] or co
+                if goc_hien not in dung_goc or (vt - tu_luc) / FPS >= nhip * .75:
+                    moi = sorted(dung_goc, key=lambda k: (xoay.get(k, 0) / uu_tien(k, theo, n, tam, s), k))
+                    cu = goc_hien; goc_hien = next((k for k in moi if k != cu), moi[0])
+                    kieu = (kieu + 1) % 2 if goc_hien == cu else 0; tu_luc = vt
+                elif vt > tu_luc and s != moc[0]: pass
+                elif vt > tu_luc: kieu = 1 - kieu   # cắt nghỉ trên cùng góc: nhích cỡ hình để không giật
+                xoay[goc_hien] = xoay.get(goc_hien, 0) + f
+                nen_hinh.append([vt, f, goc_hien, s - n["clip"][goc_hien], 1.12 if kieu else 1.0])
+                for g in n["tieng"]:
+                    x, y = max(s, g["tu"]), min(t, g["den"])
+                    if y - x > .02: loi.append((vt + round((x - s) * FPS), round((y - x) * FPS), theo[g["clip"]]["file"], x - n["clip"][g["clip"]], 1.0))
+                anh_xa.append((s, t, vt)); vt += f
+        if not anh_xa: raise SystemExit(f"Đoạn {so_d + 1}: không clip nào phủ {a0}-{b0}.")
+
+        def ra_luc(g):
+            for s, t, v in anh_xa:
+                if g < t: return v + max(0, round((g - s) * FPS))
+            return vt
+        chu_ra += [[c, ra_luc(a) / FPS, min(vt, ra_luc(b)) / FPS, so_d] for c, a, b in _sua(chu, kh.get("sua_chu"))]
+        for t in d.get("canh_tram", []):
+            c, g, _ = nguon(t["id"]); bd = ra_luc(float(t.get("tai", a0))); n2 = round(min(float(t.get("dai", 3)), c["dai"] - g - .05) * FPS)
+            n2 = min(n2, vt - bd)
+            if 0 < vt - bd - n2 < 15 and (vt - bd) / FPS < c["dai"] - g: n2 = vt - bd
+            if n2 >= 12: tram.append([bd, n2, t["id"], g, 1.0])
+    tong = vt
+    # đè cảnh trám lên hình nền
+    hinh = nen_hinh
+    for t in sorted(tram):
+        moi = []
+        for h in hinh:
+            a, b = h[0], h[0] + h[1]; x, y = t[0], t[0] + t[1]
+            if y <= a or x >= b: moi.append(h); continue
+            if x > a: moi.append([a, x - a, *h[2:]])
+            if y < b: moi.append([y, b - y, h[2], h[3] + (y - a) / FPS, h[4]])
+        hinh = sorted(moi + [t])
+    # lát quá ngắn (<0.4s) thì cho cảnh trước kéo dài ra
+    gon = []
+    for h in hinh:
+        if gon and h[1] < 12:
+            c, g, _ = nguon(gon[-1][2])
+            if gon[-1][3] + (gon[-1][1] + h[1]) / FPS < c["dai"]: gon[-1][1] += h[1]; continue
+        gon.append(list(h))
+    hinh = gon
+    print(f"{ten}: {tong / FPS:.1f} giây, {len(hinh)} cảnh, {len(tram)} cảnh trám", flush=True)
+
+    # đo hình từng cảnh: mặt ở đâu, màu thế nào
+    def do(h):
+        c, g, _ = nguon(h[2]); cao = int(round(480 * c["h"] / c["w"] / 2)) * 2
+        ks = [nen.khung(c["file"], h[3] + h[1] / FPS * p, 480, cao) for p in (.2, .75)]; ks = [k for k in ks if k is not None]
+        with _KHOA: m = [x for x in (nen.do_mat(k) for k in ks) if x]
+        return ks, (m[0] if len(m) == 1 else [tuple((np.array(m[0][0]) + np.array(m[-1][0])) / 2), *m[0][1:]] if m else [])
+    with ThreadPoolExecutor(4) as e: dos = list(e.map(do, hinh))
+    anh = {}
+    for h, (ks, _) in zip(hinh, dos): anh.setdefault(str(h[2]).partition("@")[0], []).extend(ks)
+    mau = {}
+    for ma, ks in anh.items():
+        c, _, la_kho = nguon(ma); ks = ks[::max(1, len(ks) // 8)]
+        if not ks: raise SystemExit(f"Không đọc được hình từ {c['file']}")
+        loai = "thuong" if la_kho else nen.loai_mau(c, ks); so = None if la_kho else nen.tinh_mau(loai, ks)
+        mau[ma] = loai; nen.ghi_cube(tam / f"{ma}.cube", loai, so, sac)
+
+    def lam(i):
+        h, (_, mats) = hinh[i], dos[i]; c, _, _ = nguon(h[2]); ma = str(h[2]).partition("@")[0]
+        cw, ch, x, y = _cat_khung(c["w"], c["h"], W, H, mats, h[4])
+        ra = tam / f"h{i:04d}.mp4"
+        vf = (f"fps={FPS},crop={cw}:{ch}:{x}:{y},scale={W}:{H}:flags=lanczos,setsar=1,{nen.vao_mau(mau[ma])},lut3d={ma}.cube:interp=tetrahedral,{nen.RA_MAU},"
+              f"tpad=stop_mode=clone:stop_duration=2")
+        chay([FF, "-y", "-v", "error", "-ss", f"{max(0, h[3]):.3f}", "-t", f"{h[1] / FPS + .5:.3f}", "-i", c["file"], "-an", "-vf", vf, "-frames:v", h[1],
+              "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-video_track_timescale", "15360", ra], cwd=tam)
+        return ra
+    xong = 0
+    with ThreadPoolExecutor(3) as e:
+        for _ in e.map(lam, range(len(hinh))):
+            xong += 1
+            if xong % 10 == 0: print(f"  {xong}/{len(hinh)} cảnh", flush=True)
+    (tam / "ds.txt").write_text("".join(f"file 'h{i:04d}.mp4'\n" for i in range(len(hinh))), encoding="ascii")
+
+    # tiếng nói
+    sr = 48000; g = np.zeros(int(tong / FPS * sr) + sr // 10, np.float32); co_noi = False
+    for bd, n, f, s, to in loi:
+        x = _tieng(f, sr, s, n / FPS).astype(np.float32) / 32768; x = x[:int(n / FPS * sr)]
+        if not len(x): continue
+        m = min(380, len(x) // 2); x = x.copy(); x[:m] *= np.linspace(0, 1, m); x[-m:] *= np.linspace(1, 0, m)
+        i = int(bd / FPS * sr); g[i:i + len(x)] += x[:len(g) - i] * to; co_noi = True
+    with wave.open(str(tam / "noi.wav"), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes((np.clip(g, -1, 1) * 32767).astype("<i2").tobytes())
+    # nhạc
+    nhac = None; ten_nhac = ""
+    if kh.get("nhac", "nhe") not in (None, False, "", "khong"):
+        nhac, ten_nhac = lay_nhac(kh.get("nhac", "focus"), tong / FPS, ten)
+    # chữ
+    ve, hop = _chu(kh, chu_ra, W, H, tong)
+    td, pdy, pdh = hop
+    lenh = [FF, "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", "ds.txt", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{td[1] + pdh}", "-framerate", "15", "-i", "-", "-i", "noi.wav"]
+    if nhac: lenh += ["-stream_loop", "-1", "-ss", f"{float(kh.get('nhac_tu', 0)):.3f}", "-i", str(nhac)]
+    fc = (f"[1:v]split[a][b];[a]crop={W}:{td[1]}:0:0[t];[b]crop={W}:{pdh}:0:{td[1]}[p];[0:v][t]overlay=0:{td[0]}:eof_action=pass[v1];[v1][p]overlay=0:{pdy}:eof_action=pass,format=yuv420p[v];")
+    on = ",afftdn=nr=10:nf=-32" if kh.get("loc_on", True) else ""
+    fc += f"[2:a]highpass=f=75{on},acompressor=threshold=-22dB:ratio=2.6:attack=8:release=160:makeup=2,loudnorm=I=-17:TP=-2:LRA=9,aresample=48000,aformat=channel_layouts=stereo" + (",asplit[n1][n2];" if nhac and co_noi else "[n1];")
+    if nhac and co_noi:
+        fc += (f"[3:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-29:TP=-6:LRA=7,aresample=48000,afade=t=in:d=0.4,afade=t=out:st={max(0, tong / FPS - 1.5):.2f}:d=1.5[m];"
+               "[m][n2]sidechaincompress=threshold=0.03:ratio=3:attack=40:release=500[m2];[n1][m2]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.84:level=0[a]")
+    elif nhac: fc += f"[n1]anullsink;[3:a]loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.2,afade=t=out:st={max(0, tong / FPS - 1.5):.2f}:d=1.5,alimiter=limit=0.84:level=0[a]"
+    else: fc += "[n1]alimiter=limit=0.84:level=0[a]"
+    ra = nen.lam_viec() / "Video_Xong" / f"{nen.ten_file(ten)}.mp4"; k = 2
+    while ra.exists(): ra = ra.with_name(f"{nen.ten_file(ten)}-{k}.mp4"); k += 1
+    lenh += ["-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast" if nhap else "medium", "-crf", "22" if nhap else "19", "-pix_fmt", "yuv420p",
+             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "192k", "-t", f"{tong / FPS:.3f}", "-movflags", "+faststart", str(ra)]
+    with open(tam / "ghi.txt", "wb") as lg:
+        p = subprocess.Popen([str(x) for x in lenh], stdin=subprocess.PIPE, stderr=lg, cwd=tam, creationflags=nen.KHONG_CUA_SO)
+        try:
+            for b in ve: p.stdin.write(b)
+            p.stdin.close()
+        except (BrokenPipeError, OSError): pass
+        if p.wait(): raise RuntimeError("Ghép video lỗi: " + (tam / "ghi.txt").read_text(encoding="utf-8", errors="replace")[-900:])
+    kho.danh_dau_dung({str(t[2]).partition("@")[0] for t in tram + nen_hinh}, ra.stem)
+    nen.ghi(nen.lam_viec() / "Phien" / f"ke_hoach_{ra.stem}.json", kh)
+    for f in tam.glob("*"): f.unlink()
+    tam.rmdir()
+    kiem(ra, tong / FPS, ten_nhac)
+    return ra
+
+
+_CK = {}
+
+
+def _canh_kho(c):
+    if c["id"] not in _CK:
+        f = kho.goc() / c["file"]; t = nen.xem(f)
+        if not t: raise SystemExit(f"Cảnh {c['id']} trong kho bị mất file: {f}")
+        _CK[c["id"]] = dict(id=c["id"], file=str(f), dai=t["dai"], trc="", w=t["w"], h=t["h"])
+    return _CK[c["id"]]
+
+
+def lay_nhac(mood, dai, hat):
+    """Đường dẫn file nhạc và tên bài. mood là tên không khí hoặc file nhạc của người dùng."""
+    if Path(str(mood)).suffix:
+        f = Path(str(mood)).expanduser()
+        if f.is_file(): return f, f.stem
+        print("Không thấy file nhạc:", f)
+    sys.path.insert(0, str(nen.GOI / "may" / "edit" / "scripts"))
+    try:
+        import readonly_media_bank as kn
+        r = kn.select_and_fetch_music(mood=str(mood), min_duration_s=min(60, dai), seed_key=hat); f = Path(next(r[k] for k in ("cached_path", "path", "file") if r.get(k)))
+        t = r.get("music_title") or r.get("title") or f.stem; return f, t if " " in t or len(t) < 25 else "nhạc trong danh mục"
+    except Exception as e: print("Không lấy được nhạc:", e); return None, ""
+
+
+def phach(f):
+    """(giây của phách đầu, độ dài một phách) đo từ 60 giây nhạc."""
+    d, _ = _bao(_tieng(f, dai=60)); d = np.clip(d, 0, None); d = d - d.mean()
+    if len(d) < 800: return 0.0, .5
+    N = 1 << int(np.ceil(np.log2(2 * len(d)))); F = np.fft.rfft(d, N); c = np.fft.irfft(F * np.conj(F), N)
+    tre = np.arange(38, 101); diem = [(c[t] + .5 * c[2 * t] + .25 * c[4 * t]) * math.exp(-.5 * (math.log2(t / 55) / .6) ** 2) for t in tre]
+    p0 = tre[int(np.argmax(diem))]; tot = (-1e9, 0.0, p0 / 100)
+    for p in np.arange(p0 - .6, p0 + .61, .05):      # dò mịn để không trôi phách sau nhiều nhát cắt
+        for o in np.arange(0, p, 1.0):
+            i = np.round(np.arange(o, len(d) - 2, p)).astype(int); v = float((d[i] + .6 * d[np.minimum(i + 1, len(d) - 1)]).mean())
+            if v > tot[0]: tot = (v, o / 100, p / 100)
+    return tot[1], tot[2]
+
+
+def theo_nhac(nguon, ten, mood="vui", khung="9:16", dai=25):
+    """Dựng không lời: mỗi clip lấy các đoạn nét nhất, nhát cắt rơi đúng phách nhạc."""
+    tep = [(f, t) for f in nen.tim_video(nguon) if (t := nen.xem(f)) and t["dai"] > 1.2]
+    if not tep: raise SystemExit("Không thấy video nào trong chỗ vừa đưa.")
+    tep.sort(key=lambda x: x[1]["luc"]); nhac, tn = lay_nhac(mood, dai, ten); o, p = phach(nhac) if nhac else (0.0, .5)
+    b = max(1, round(1.7 / p)) * p; can = max(3, round(dai / b)); moi = math.ceil(can / len(tep)) + 1
+    print(f"{len(tep)} clip, nhạc {tn or 'không có'}, {60 / p:.0f} phách/phút, mỗi cảnh {b:.2f} giây", flush=True)
+    with ThreadPoolExecutor(2) as e: ds = list(e.map(lambda x: kho.chon_doan(str(x[0]), x[1], moi, b + .15), tep))
+    chon = [(i, d[0]) for i, l in enumerate(ds) for d in l[:math.ceil(can / len(tep))]] if len(tep) <= can else [(i, l[0][0]) for i, l in enumerate(ds) if l][::max(1, len(tep) // can)]
+    chon = sorted(chon)[:can]
+    if len(chon) < 2: raise SystemExit("Footage chưa đủ đoạn nét để dựng theo nhạc. Thêm clip hoặc dùng lệnh quet rồi dung.")
+    q = dict(ten=ten, clip=[dict(id=f"c{i + 1:02d}", may_quay="", **t) for i, (_, t) in enumerate(tep)], nhom=[])
+    ph = nen.lam_viec() / "Phien" / nen.ten_file(ten); ph.mkdir(parents=True, exist_ok=True); nen.ghi(ph / "quet.json", q)
+    moc = [round(i * b * FPS) for i in range(len(chon) + 1)]
+    kh = dict(ten=ten, phien=str(ph), khung=khung, nhac=str(nhac) if nhac else "khong", nhac_tu=round(o, 3), phu_de=False,
+              doan=[dict(hinh=f"c{i + 1:02d}", tu=round(g, 2), dai=(y - x) / FPS) for (i, g), x, y in zip(chon, moc, moc[1:])])
+    return dung(kh)
+
+
+def uu_tien(k, theo, n, tam, s):
+    """Góc có mặt rõ được dùng nhiều gấp đôi góc không thấy mặt."""
+    if "uu" not in n: n["uu"] = {}
+    if k not in n["uu"]:
+        c = theo[k]; cao = int(round(480 * c["h"] / c["w"] / 2)) * 2; m = 0
+        for p in (.2, .5, .8):
+            a = nen.khung(c["file"], c["dai"] * p, 480, cao)
+            if a is not None:
+                d = nen.do_mat(a); m = max(m, d[0][3] if d else 0)
+        n["uu"][k] = 1.0 + (1.0 if m > .06 else 0) + (.4 if .1 < m < .5 else 0)
+    return n["uu"][k]
+
+
+def _chu(kh, chu, W, H, tong):
+    """Vẽ tiêu đề + phụ đề thành dòng khung RGBA 15 hình/giây."""
+    from PIL import Image, ImageDraw
+    doc_ = H > W; co = int(W * (.058 if doc_ else .031)); f = nen.font(co)
+    th = int(H * (.2 if doc_ else .26)); ty = int(H * (.1 if doc_ else .05)); pdh = int(co * 3.2); pdy = int(H * (.70 if doc_ else .80)); pdh -= pdh % 2; th -= th % 2
+    kh_pd = kh.get("phu_de", True); nhan = {re.sub(r"\W", "", w.lower()) for t in kh.get("nhan_manh", []) for w in t.split()}
+    mau_nhan = kh.get("mau_nhan", "#FFD84A"); cum = []
+    if kh_pd:
+        for c, a, b, d in chu:
+            o = cum[-1] if cum else None
+            if o and o["d"] == d and a - o["b"] < .5 and len(" ".join(o["c"])) + len(c) < (24 if doc_ else 40) and not re.search(r"[.?!,…]$", o["c"][-1]): o["c"].append(c); o["b"] = b
+            else: cum.append(dict(c=[c], a=a, b=b, d=d))
+        for x, y in zip(cum, cum[1:]): x["b"] = min(max(x["b"] + .25, x["a"] + .5), y["a"])
+        for x in cum: x["c"] = [w.rstrip(".,…") if i == len(x["c"]) - 1 else w for i, w in enumerate(x["c"])]
+        if cum: cum[-1]["b"] += .3
+    vien = max(3, co // 11)
+
+    def ve_pd(ws):
+        im = Image.new("RGBA", (W, pdh)); d = ImageDraw.Draw(im); kc = d.textlength(" ", f); do = [d.textlength(w, f) for w in ws]
+        dong, r = [[]], 0
+        for i, w in enumerate(do):
+            if dong[-1] and r + w > W * .86: dong.append([]); r = 0
+            dong[-1].append(i); r += w + kc
+        y = 8
+        for g in dong[:2]:
+            x = (W - sum(do[i] for i in g) - kc * (len(g) - 1)) / 2
+            for i in g:
+                m = mau_nhan if re.sub(r"\W", "", ws[i].lower()) in nhan else "white"
+                d.text((x, y), ws[i], font=f, fill=m, stroke_width=vien, stroke_fill=(0, 0, 0, 215)); x += do[i] + kc
+            y += int(co * 1.32)
+        return im
+    td = str(kh.get("tieu_de") or "").strip(); anh_td = Image.new("RGBA", (W, th))
+    if td:
+        d = ImageDraw.Draw(anh_td); c2 = int(co * 1.18)
+        while True:
+            f2 = nen.font(c2); dg, r = [""], 0
+            for w in td.split():
+                if d.textlength((dg[-1] + " " + w).strip(), f2) > W * .82 and dg[-1]: dg.append(w)
+                else: dg[-1] = (dg[-1] + " " + w).strip()
+            if len(dg) * c2 * 1.5 < th or c2 < 24: break
+            c2 -= 4
+        y = 6
+        for l in dg:
+            w = d.textlength(l, f2); x = (W - w) / 2
+            d.rounded_rectangle((x - 20, y, x + w + 20, y + c2 * 1.42), 10, fill=(255, 255, 255, 242)); d.text((x, y + c2 * .1), l, font=f2, fill="#141414"); y += int(c2 * 1.48)
+    tat = b"\0" * (W * th * 4); td_b = anh_td.tobytes(); trong = b"\0" * (W * pdh * 4); luc_td = float(kh.get("tieu_de_giay", 3.2)) if td else 0
+
+    def chay_():
+        i, cu, b = 0, None, trong
+        for k in range(int(math.ceil(tong / FPS * 15)) + 1):
+            t = k / 15
+            while i < len(cum) and t >= cum[i]["b"]: i += 1
+            j = i if i < len(cum) and cum[i]["a"] <= t + .03 else None
+            if j != cu: b = ve_pd(cum[j]["c"]).tobytes() if j is not None else trong; cu = j
+            yield (td_b if t < luc_td else tat) + b
+    return chay_(), ((ty, th), pdy, pdh)
+
+
+def kiem(f, mong=None, nhac=""):
+    t = nen.xem(f); loi = []
+    if not t: raise RuntimeError("Video ra bị hỏng.")
+    if mong and abs(t["dai"] - mong) > .35: loi.append(f"dài {t['dai']}s, đáng ra {mong:.1f}s")
+    r = chay([FF, "-hide_banner", "-i", f, "-vf", "fps=8,blackdetect=d=0.4:pix_th=0.06", "-af", "ebur128", "-f", "null", "-"], kiem=False).stderr.decode("utf-8", "replace")
+    if "black_start" in r: loi.append("có đoạn hình đen: " + ", ".join(re.findall(r"black_start:([\d.]+)", r)[:4]))
+    lu = re.findall(r"I:\s+(-?[\d.]+) LUFS", r); lu = float(lu[-1]) if lu else None
+    if lu is not None and not -20 < lu < -12: loi.append(f"tiếng {lu} LUFS, ngoài khoảng -20 đến -12")
+    cao = int(round(300 * t["h"] / t["w"] / 2)) * 2; n = 12
+    with ThreadPoolExecutor(4) as e: ks = list(e.map(lambda i: nen.khung(f, t["dai"] * (i + .5) / n, 300, cao), range(n)))
+    l = nen.luoi_anh([(f"{t['dai'] * (i + .5) / n:.1f}s", [k]) for i, k in enumerate(ks)], Path(f).with_suffix(".xem.jpg"), 6, 300)
+    print(f"VIDEO: {f}\n{t['w']}x{t['h']}, {t['dai']:.1f} giây, {Path(f).stat().st_size / 1e6:.0f} MB, tiếng {lu} LUFS" + (f", nhạc: {nhac}" if nhac else ""))
+    print("KIỂM MÁY: " + ("ĐẠT" if not loi else "CẦN SỬA: " + "; ".join(loi))); print("Lưới ảnh để soi bằng mắt:", l)
+    return not loi

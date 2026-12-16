@@ -1,0 +1,22 @@
+name: thu-cai
+on: [push, workflow_dispatch]
+jobs:
+  windows:
+    runs-on: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, windows-2022] } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install with Windows PowerShell 5.1, unicode home with spaces
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File thu\win.ps1
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          export HOME="$RUNNER_TEMP/Nguyễn Thử" K5_NGUON="$PWD"; mkdir -p "$HOME"; bash cai.sh
+          "$HOME/.k5_studio/k5" kho
+          K5_STUDIO_HOME="$HOME/.k5_studio" "$HOME/.k5_studio/venv/bin/python" thu/thu_may.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac, path: "${{ runner.temp }}/**/Video_Xong/*.xem.jpg", if-no-files-found: ignore }

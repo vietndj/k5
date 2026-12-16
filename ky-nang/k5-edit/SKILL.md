@@ -1,0 +1,70 @@
+---
+name: k5-edit
+description: "Dựng video từ footage thô: một máy hoặc 2-4 máy quay cùng lúc (tự khớp bằng tiếng), tự cắt chỗ nghỉ, đổi góc, đắp cảnh trám, phụ đề, nhạc, chỉnh màu; ra một bản xem ngay rồi gợi ý kiểu khác. Dùng khi người dùng nói: edit video này, dựng video, cắt video, ghép các góc máy, làm video từ thư mục này."
+---
+# Dựng video
+
+Lệnh: `{{K5}}`. **Ra một bản xem được trước, hỏi sau.** Không hỏi kiểu dựng, thời lượng hay nhạc trước khi có bản đầu. Họ đã nói muốn gì thì làm theo đúng điều đó.
+
+## 1. Đọc footage
+```bash
+{{K5}} quet "<thư mục hoặc các file>" --ten "<tên ngắn>"
+```
+Chạy nền nếu nhiều clip. Máy tự khớp các máy quay theo tiếng (không cần giờ máy đúng), gom thành nhóm `n1, n2…`, bóc lời, làm lưới ảnh. Xong thì:
+- Đọc `loi.txt`: lời nói có mốc giây theo từng nhóm.
+- Xem hết các `luoi_*.jpg`: mỗi ô là một clip, bốn khung, mã `c01…` ở trên. Ghi nhớ clip nào là người nói, clip nào là cảnh trám, clip nào hỏng.
+- Lời bóc sai nhiều thì quét lại với `--bo-nghe medium`.
+
+## 2. Chọn lời rồi viết kế hoạch
+Đọc hết lời trước khi chọn. Chọn như người biên tập:
+- **Mở bằng câu mạnh nhất** trong toàn bộ lời, không mở bằng câu chào.
+- Giữ một mạch: chuyện gì → vì sao → làm thế nào hoặc kết quả. Bỏ câu nói vấp, nói lại, lan man, câu nói với người quay phim.
+- Một ý nói nhiều lần thì lấy lần gọn và tự tin nhất.
+- Cắt tại ranh giới câu, lấy mốc giây trong `loi.txt`. Đoạn ghép lại phải nghe liền, không đổi nghĩa lời họ.
+- Dài bản đầu: 45 đến 90 giây nếu đủ lời hay. Ít lời hay thì ngắn hơn, không kéo cho dài.
+
+Viết `ke_hoach.json` vào thư mục phiên:
+```json
+{
+ "ten": "ba loi nhuom toc tai nha", "phien": "<thư mục phiên máy in ra>",
+ "khung": "9:16", "tieu_de": "Ba lỗi khi nhuộm tóc ở nhà", "nhac": "focus", "sac": "tu_nhien", "nhip": 5,
+ "sua_chu": {"chữ nghe sai": "chữ đúng"}, "nhan_manh": ["từ khoá"],
+ "doan": [
+  {"nhom": "n1", "tu": 42.1, "den": 51.8, "goc": "auto", "canh_tram": [{"id": "c07@12", "tai": 45.0, "dai": 3}, {"id": "ct0012", "tai": 49.2, "dai": 2.5}]},
+  {"hinh": "c11", "tu": 3, "dai": 2.5, "giu_tieng": true},
+  {"nhom": "n1", "tu": 60.4, "den": 74.0}
+ ]
+}
+```
+- `khung`: `9:16`, `16:9`, `1:1`, `4:5`. Mặc định dọc.
+- `goc`: `auto` để máy luân phiên góc có mặt rõ, hoặc mã clip, hoặc danh sách mã. `bo_goc`: góc không dùng làm hình nói.
+- `canh_tram.tai`: mốc giây **trong nhóm** lúc lời đó vang lên. `c07@12` là clip c07 từ giây 12. `ct…` là cảnh trong kho.
+- `hinh`: đoạn không lời, cho nhạc hoặc tiếng hiện trường chạy.
+- `nhac`: `focus`, `chill`, `epic`, `vui`, đường dẫn file nhạc của họ, hoặc `khong`.
+- `sac`: `tu_nhien`, `am`, `lanh`, `dam`, `den_trang`.
+- `sua_chu`: soát chính tả phụ đề, nhất là tên riêng và từ nghề. Chỉ sửa chữ nghe sai, không đổi lời.
+- `phu_de`: false nếu không cần chữ. `nghi_toi_da`: giây nghỉ tối đa giữa hai câu, mặc định 0.6.
+
+**Cảnh trám:** ba giây đầu để thấy mặt người nói, trừ khi cảnh trám mạnh hơn hẳn. Sau đó cứ 6 đến 12 giây một cảnh, dài 2 đến 4 giây, hình phải nói đúng điều đang nói. Tìm trong clip vừa quay trước, rồi `{{K5}} tim "<câu>" --chieu dọc`. Không có cảnh hợp thì để mặt người nói, không đắp cho có. Tránh cảnh "CÓ CHỮ".
+
+## 3. Dựng, soi, sửa
+```bash
+{{K5}} dung "<ke_hoach.json>"
+```
+Xem ảnh lưới `.xem.jpg` máy in ra: mặt có bị cắt, chữ có đè mặt, cảnh trám có đúng ý, màu có lệch không. Dòng KIỂM MÁY phải ĐẠT. Sai thì sửa kế hoạch, dựng lại, rồi mới đưa cho họ. Xong thì `{{K5}} mo "<video>"`.
+
+Không có lời nói (toàn cảnh đẹp): viết `doan` gồm các `hinh` 1,5 đến 3 giây, hoặc chạy nhanh `{{K5}} theo-nhac "<thư mục>" --ten "<tên>" --mood vui`.
+
+## 4. Đưa bản đầu và gợi ý
+Hai câu: video dài bao nhiêu, kể chuyện gì. Nói thật nếu còn chỗ yếu (tiếng ồn, thiếu cảnh). Rồi gợi ý **ba đến năm kiểu khác, rút từ chính footage này**, mỗi kiểu một dòng, nói nó khác bản đầu ở đâu. Ví dụ hướng:
+- Bản 30 giây chỉ giữ một ý mạnh nhất
+- Mở bằng kết quả trước, kể cách làm sau
+- Đổi góc dày hơn, nhịp nhanh, nhạc rõ
+- Kể chậm, ít cắt, màu ấm
+- Bản ngang cho YouTube, giữ đủ chuyện
+- Không lời, chỉ hình và nhạc
+
+Họ nói chi tiết ý nào thì làm ý đó, và gợi ý lượt sau bám theo hướng đó. Đổi kiểu thì sửa kế hoạch rồi dựng lại, không cần quét lại.
+
+## 5. Cất cảnh tốt vào kho
+Sau khi họ xem bản đầu, chạy `{{K5}} nhap "<đường dẫn các clip cảnh trám đẹp trong lần quay này>"`, gắn nhãn theo kỹ năng `k5-kho-canh-tram`. Báo một câu: kho thêm bao nhiêu cảnh. Kho trống thì nhắc họ một lần là gửi được link kênh hoặc thư mục video cũ.

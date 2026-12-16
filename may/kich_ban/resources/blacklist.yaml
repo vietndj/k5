@@ -1,0 +1,364 @@
+# Nguồn cấu hình quy tắc ngữ cảnh & phân vùng chế độ (Single Source of Truth bổ trợ cho blacklist.md)
+# Modes:
+#   - giaima: Văn bản phân tích, giải mã, bài chia sẻ chuyên môn, tài liệu hướng dẫn
+#   - thoai : Lời nói trước ống kính, kịch bản nói tự do, tin nhắn tư vấn 1-1
+#   - micro : Chữ ghim trên màn hình Video, tiêu đề ngắn, Slide trình chiếu
+#   - tusu  : Bài viết tự sự, nhật ký làm nghề, kỷ niệm đời thường
+
+scoped_rules:
+  - id: quy_trinh_n_buoc
+    pattern: '(?<!\w)quy\s+trình\s+\d+\s+bước(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "4 bước làm tại bàn / Cách làm N bước gọn nhẹ (Tránh cụm sáo rỗng Quy trình N bước)"
+
+  - id: cham_noi_dau_cam_xuc
+    pattern: '(?<!\w)chạm\s+(?:đáy\s+cảm\s+xúc|vào\s+nỗi\s+đau|đúng\s+nỗi\s+đau|đến\s+trái\s+tim|tới\s+cảm\s+xúc)(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Nói trúng tim đen / Gọi đúng tên vấn đề khách đang gặp"
+
+  - id: tang_2_5_spoken
+    pattern: '(?<!\w)(?:tầng|khái\s+niệm)\s+2\.5(?!\w)'
+    match: regex
+    scope: [thoai, micro]
+    level: HARD
+    suggestion: "Chỗ khó nói giấu kín / Cái cớ giữ thể diện (Không đọc số thập phân 2.5 khi nói chuyện với khán giả mới)"
+
+  - id: xung_ong_suong_sa
+    pattern: '(?<!đàn\s)(?<!ông\s)(?<!cụ\s)(?<!cha\s)(?<!nhà\s)(?<!mấy\s)(?<!các\s)\bông\s+(?:ơi|à|nghĩ|tưởng|bảo|xem|cứ|nào|tướng)\b'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Bạn / Anh / Người làm nghề (Tránh xưng hô suồng sã)"
+
+  - id: ma_tran_sao_rong
+    pattern: '(?<!\w)ma\s+trận\s+(?:nội\s+dung|phân\s+cảnh|kịch\s+bản|bán\s+hàng|chuyển\s+đổi|ngữ\s+nghĩa|18\s+phản\s+xạ)(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Bảng đối chiếu / Bộ khung tham khảo / Bảng tra theo nghĩa"
+
+  - id: tu_ket_cam
+    pattern: '(?<!\w)kẹt(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "dừng lại lâu nhất / cứ loay hoay ở đó / chưa bước qua được / không dứt ra được"
+
+  - id: tu_tiem_phuong_ngu
+    pattern: '(?<!\w)tiệm(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro, tusu]
+    level: HARD
+    suggestion: "cửa hàng / cơ sở / phòng khám / chỗ làm / công việc của mình"
+
+  - id: tu_chu_xuong_cam
+    pattern: '(?<!\w)chủ\s+xưởng(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro, tusu]
+    level: HARD
+    suggestion: "người đứng đầu / người quản lý / chủ cơ sở / người làm nghề"
+
+  - id: tu_tieu_pham_hai_tho
+    pattern: '(?<!\w)tiểu\s+phẩm\s+hài(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro, tusu]
+    level: HARD
+    suggestion: "video vui nhộn theo trào lưu / nội dung giải trí bắt xu hướng"
+
+  - id: tu_rot_phuong_ngu
+    pattern: '(?<!rơi\s)(?<!vương\s)(?<!sót\s)(?<!mướt\s)(?<!\w)rớt(?!\s+(?:mồng\s+tơi|nước\s+mắt))(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro, tusu]
+    level: HARD
+    suggestion: "mất khách / khách bỏ qua / khách lướt qua / rơi / trượt"
+
+  - id: dao5_run_bat_bat
+    pattern: '(?<!\w)run\s+bật\s+bật(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Ngại ống kính / Chưa quen khi bật máy (Tránh cụm từ cường điệu)"
+
+  - id: dao5_lam_sep_nhieu_nam
+    pattern: '(?<!\w)làm\s+sếp\s+nhiều\s+năm(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Làm việc ở vai trò quản lý / Đứng đầu cơ sở"
+
+  - id: dao5_tui_tre
+    pattern: '(?<!\w)(?:tụi\s+trẻ|bọn\s+trẻ\s+ranh)(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Các bạn trẻ mới vào nghề (Giữ giọng điềm đạm, tôn trọng)"
+
+  - id: dao5_cao_kich_ban
+    pattern: '(?<!\w)cào\s+kịch\s+bản(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Bóc tách cấu trúc video mẫu / Xem kỹ khung kịch bản"
+
+  - id: dao5_web_thu_tien_tu_dong
+    pattern: '(?<!\w)web\s+thu\s+tiền\s+tự\s+động(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Trang web giới thiệu dịch vụ và đón khách chủ động"
+
+  - id: dao5_su_that_bang_hoang_kich_tinh
+    pattern: '(?<!\w)(?:sự\s+thật\s+(?:bàng\s+hoàng|nghiệt\s+ngã|tàn\s+khốc)|vũ\s+trụ\s+mô\s+phỏng|đào\s+tẩu\s+hèn\s+nhát|mũi\s+khoan\s+cơ\s+khí\s+tàn\s+nhẫn)(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Vào thẳng cơ chế nhân quả đời thường, không kịch tính hóa quá mức"
+
+  - id: gu_buoc_nhay_khoe
+    pattern: '(?<!\w)bước\s+nhảy\s+(?:rất\s+)?rõ\s+sau\s+khóa\s*\w*|bước\s+nhảy\s+vọt|sau\s+khóa\s+\w+.*?(?:bật\s+lên|bỏ\s+xa)(?!\w)'
+    match: regex
+    scope: [giaima, thoai]
+    level: HARD
+    suggestion: "Ghi nhận tay nghề và cảnh thật của người làm, không tâng bốc thành tích"
+
+  - id: gu_an_tien_xuong_tien
+    pattern: '(?<!\w)(?:tài\s+sản|điểm|chi\s+tiết)\s+ăn\s+tiền|xuống\s+tiền(?!\w)'
+    match: regex
+    scope: [giaima, thoai]
+    level: HARD
+    suggestion: "Thứ nên giữ / Điểm làm tốt / Quyết định mua"
+
+  - id: gu_goc_nhin_so_lieu
+    pattern: '(?<!\w)góc\s+em\s+nhìn\s+ra\s+từ\s+số\s+liệu\s*\d*(?!\w)'
+    match: regex
+    scope: [giaima]
+    level: HARD
+    suggestion: "Nhìn vào số thực tế:"
+
+  - id: gu_vo_boc_hang_khoe_kheo
+    pattern: '(?<!\w)vỏ\s+bọc\s+hãng|khoe\s+khéo\s+tay\s+nghề|mất\s+chất\s+mộc\s+thật(?!\w)'
+    match: regex
+    scope: [giaima, thoai]
+    level: HARD
+    suggestion: "Gọi thẳng việc cụ thể (ví dụ: Tên hãng đang đi trước tên người làm nghề)"
+
+  - id: gu_nhip_tang_truong_bat_len
+    pattern: '(?<!\w)nhịp\s+tăng\s+trưởng|bỏ\s+xa\s+hẳn\s+giai\s+đoạn\s+cũ(?!\w)'
+    match: regex
+    scope: [giaima]
+    level: HARD
+    suggestion: "So thẳng số thật với mặt bằng cũ của kênh"
+
+  - id: gu_day_doi_ngoi_mot
+    pattern: 'mình\s+là\s+người\s+làm\s+kinh\s+doanh[^.!?]{0,40}mình\s+(?:cần|không\s+cần)\s+(?:người\s+có\s+tiền|view\s+rác)'
+    match: regex
+    scope: [giaima, thoai]
+    level: HARD
+    suggestion: "Nói thẳng bằng số liệu hoặc cơ chế, bỏ giọng giảng đạo lý"
+
+  - id: gu_dich_sat_chu_anh
+    pattern: '(?<!\w)(?:tầm\s+nhìn\s+đường\s+hầm|vòng\s+xoay\s+chuột\s+chạy|kẻ\s+trộm\s+oxy|1\.000\s+dặm/giờ|(?:thu\s+nhập|doanh\s+thu|lợi\s+nhuận)\s+(?:ròng\s+)?\d+\s+chữ\s+số)(?!\w)'
+    match: regex
+    scope: [giaima]
+    level: HARD
+    suggestion: "Nói ý bằng tiếng Việt tự nhiên (ví dụ: chỉ nhìn đúng một việc, guồng công việc hàng ngày)"
+
+  - id: gu_mo_bai_chung_chung
+    pattern: '(?<!\w)(?:giữa\s+thời\s+buổi|trong\s+thời\s+đại|khán\s+giả\s+[^.!?]{0,25}\s+ngày\s+nay|thời\s+buổi\s+[^.!?]{0,25}\s+ngày\s+nay)(?!\w)'
+    match: regex
+    scope: [giaima, thoai]
+    level: HARD
+    suggestion: "Vào thẳng cảnh thật, con số thật hoặc câu hỏi trực diện ngay câu đầu"
+
+  - id: gu_dich_sat_chu_anh_morong
+    pattern: '(?<!\w)(?:(?:giá|tiền|bán|mức|doanh\s+thu|lợi\s+nhuận|thu\s+nhập)\s+(?:tám|bảy|\d+)\s+con\s+số|làm\s+việc\s+trên\s+doanh\s+nghiệp|vòng\s+bánh\s+xe\s+chuột\s+chạy|bọc\s+kín\s+trong\s+bông\s+gòn|rút\s+đầu\s+khỏi\s+(?:lớp\s+)?cát|người\s+hâm\s+mộ\s+cuồng\s+nhiệt|\d+\s*(?:foot|dặm/giờ))(?!\w)'
+    match: regex
+    scope: [giaima]
+    level: HARD
+    suggestion: "Việt hóa trọn ý bằng tiếng Việt tự nhiên và đơn vị đo quen thuộc (mét, km)"
+
+  - id: gu_tu_long_nhay_cam
+    pattern: '(?<!\w)quay\s+tay(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "tự cầm máy quay / quay thủ công"
+
+  - id: gu_tusu_hoa_ra_phat_hien
+    pattern: '(?<!\w)(?:hóa\s+ra|ngẫm\s+lại\s+thấy|mới\s+nhận\s+ra\s+rằng)(?!\w)'
+    match: regex
+    scope: [tusu]
+    level: HARD
+    suggestion: "Bỏ giọng vừa phát hiện; kể thẳng việc thật và cảm giác trên người"
+
+  - id: gu_tusu_gap_may_tinh
+    pattern: '(?<!\w)g[ấậ]p\s+(?:cái\s+)?máy\s+tính\s+lại(?!\w)'
+    match: regex
+    scope: [tusu]
+    level: HARD
+    suggestion: "Bỏ chi tiết bàn làm việc dựng tương phản; mở bằng cảnh ngoài trời và cảm giác thật"
+
+  - id: gu_tusu_dua_lat_bia
+    pattern: '(?<!\w)(?:ai\s+không\s+biết\s+lại\s+tưởng|quên\s+găng\s+tay|hơ\s+tay)(?!\w)'
+    match: regex
+    scope: [tusu]
+    level: HARD
+    suggestion: "Không bịa tình huống để pha trò hay tạo cú lật; chỉ kể điều đã xảy ra"
+
+  - id: gu_tusu_giang_co_che
+    pattern: '(?<!\w)(?:cơ\s+thể\s+con\s+người\s+vốn|tự\s+khắc\s+(?:đầu\s+óc|người)|(?:nắng|ánh\s+nắng)[^.!?\n]{0,25}(?:nguồn\s+)?năng\s+lượng\s+có\s+thật|không\s+thay\s+được\s+(?:ánh\s+)?nắng)(?!\w)'
+    match: regex
+    scope: [tusu]
+    level: HARD
+    suggestion: "Bài tự sự khoảnh khắc không cần giảng cơ chế; dừng ở cảnh thật, hành động thật và con số thật"
+
+  - id: gu_tusu_ket_cut_the_thoi
+    pattern: '(?m)^[ \t]*thế\s+thôi[ \t]*[.…!]*[ \t]*$'
+    match: regex
+    scope: [tusu]
+    level: HARD
+    suggestion: "Kết bằng độ trôi thời gian của khoảnh khắc, câu cuối giữ một hình ảnh thật"
+
+  - id: gu_cap_do_meo_gio_sang
+    pattern: '(?<!\w)cấp\s+(?:độ\s+)?(?:một|hai|ba|bốn|năm|[1-5])\s+là\s+[^.!?\n]{0,60}(?:đầu\s+óc|giờ\s+sáng|buổi\s+sáng|dậy\s+sớm)[^.!?\n]{0,25}tỉnh\s+táo'
+    match: regex
+    scope: [thoai]
+    level: HARD
+    suggestion: "Các cấp độ phải nằm trên cùng một trục đầu ra và mọc từ giới hạn thật của cấp trước"
+
+  - id: gu_an_du_nap_game_chan
+    pattern: '(?<!\w)nạp\s+(?:tiền|thẻ)\s+(?:vào\s+|chơi\s+)?game[^.!?\n]{0,50}(?:chán|nghỉ\s+(?:hẳn|chơi)|bỏ\s+hẳn|cai\s+hẳn)'
+    match: regex
+    scope: [thoai]
+    level: HARD
+    suggestion: "Với công cụ hằng ngày: so sánh bằng việc bỏ phần rườm rà giữ phần cốt lõi, tránh ví với trò tiêu khiển chán rồi bỏ"
+
+  - id: gu_dong_khung_ban_than
+    pattern: '(?m)(?:^|[.!?…])[\s>*•-]*(?:\d+\.[\s*]*)?(?:như\s+(?:công\s+việc|việc|khâu|chuyện|phần)(?:\s+[^.,:;!?\n]{1,35})?\s+của\s+(?:chính\s+)?(?:mình|tôi)(?!\w)|như\s+(?!sau(?!\w)|thế(?!\w)|vậy(?!\w))[^.,:;!?\n]{2,40}:\s*(?:mình|tôi|máy)(?!\w)|chính\s+mình\s+(?:cũng\s+)?từng(?!\w)|nhìn\s+lại\s+chính\s+mình(?!\w))'
+    match: regex
+    scope: [thoai, giaima]
+    level: HARD
+    suggestion: "Bỏ cụm gắn biển hiệu chỉ vào mình; kể thẳng việc diễn ra thế nào"
+
+  - id: gu_bat_bai_nguoi_nghe
+    pattern: '(?m)(?:^|[.!?…])[\s>*•-]*(?:\d+\.[\s*]*)?(?:(?:có\s+khi|chắc|hẳn)\s+(?:là\s+)?bạn(?!\w)|nghe\s+(?:tới|đến)\s+đây[^.!?\n]{0,15}(?<!\w)(?:chắc|tưởng|hẳn|bạn)(?!\w))'
+    match: regex
+    scope: [thoai]
+    level: HARD
+    suggestion: "Không đoán hộ người nghe; chỉ nói điều chính mình tự quan sát được"
+
+  - id: gu_tu_cham_diem
+    pattern: '(?<!\w)(?:điểm|cái|thứ|điều)\s+(?:đáng\s+giá|đáng|đắt)\s+nhất(?!\w)'
+    match: regex
+    scope: [thoai]
+    level: HARD
+    suggestion: "Bỏ lời tự chấm điểm; nói thẳng cảm giác hoặc kết quả cụ thể"
+
+  - id: gu_che_nguoi_cham
+    pattern: '(?<!\w)sốt\s+ruột\s+vì\s+(?:người|họ)[^.!?\n]{0,20}(?<!\w)chậm(?!\w)'
+    match: regex
+    scope: [thoai]
+    level: HARD
+    suggestion: "Nói sự thiếu kiên nhẫn của chính mình thay vì chê người khác chậm"
+
+  - id: gu_quy_tac_nghe
+    pattern: '(?<!\w)(?:quy\s+tắc\s+(?:làm\s+)?nghề|chất\s+liệu\s+gốc)(?!\w)'
+    match: regex
+    scope: [thoai]
+    level: HARD
+    suggestion: "Gọi thẳng việc cụ thể: cách mình làm, thông tin có sẵn, kinh nghiệm đã lưu"
+
+  - id: gu_che_nang_loi_rac
+    pattern: '(?<!\w)(?:câu\s+lệnh|prompt|mẫu|khóa\s+học|công\s+cụ|mẹo|cách\s+làm|nội\s+dung|video)(?:[^.!?\n]{0,30}?(?<!\w)(?:đều|toàn|chỉ|cũng)\s+(?:là\s+)?(?:đồ\s+)?|\s+)rác(?:\s+rưởi)?(?!\s+thải)(?!\w)'
+    match: regex
+    scope: [thoai, giaima]
+    level: HARD
+    suggestion: "Không chê nặng lời; nói bình tĩnh đó là kinh nghiệm riêng của người viết, hợp với việc của họ"
+
+  - id: gu_tu_khoe_tu_nhien
+    pattern: '(?<!\w)(?:(?:mọi\s+(?:thứ|việc|chuyện|khâu)|tất\s+cả)\s+(?:đều\s+)?(?:diễn\s+ra|chạy|trôi)\s+(?:rất\s+|thật\s+|cực\s+kỳ\s+)?(?:tự\s+nhiên|nhẹ\s+nhàng|trơn\s+tru|êm\s+ru)|(?:tự\s+nhiên|quen|nhẹ\s+nhàng)\s+như\s+(?:hơi\s+thở|(?:bộ\s+)?quần\s+áo|ăn\s+cơm|đánh\s+răng)|như\s+(?:bộ\s+)?quần\s+áo\s+đang\s+mặc)(?!\w)'
+    match: regex
+    scope: [thoai]
+    level: HARD
+    suggestion: "Đã tự nhiên thật thì không tự gọi tên sự tự nhiên của mình trên lời thoại"
+
+  - id: gu_khoe_do_sau
+    pattern: '(?m)(?:^|[.!?…])[\s>*•-]*(?:\d+\.[\s*]*)?(?:đi\s+cùng|đi\s+với|dùng|xài|sử\s+dụng|làm\s+việc\s+với|gắn\s+bó\s+với|làm\s+nghề|ở\s+trong\s+nghề|ở\s+với)(?:\s+[^.,;:!?\n]{1,20}?)?\s+(?:đủ\s+|thật\s+|rất\s+)?(?:sâu|lâu)(?:\s+rồi)?\s*[,—–-]?\s*(?:thì\s+|mới\s+)?(?:mình|tôi)(?!\w)'
+    match: regex
+    scope: [thoai, giaima]
+    level: HARD
+    suggestion: "Bỏ cụm kể độ sâu hay thâm niên ở đầu câu; nói thẳng điều quan sát được"
+
+  - id: gu_xin_follow_bai_tap_vun
+    pattern: '(?<!\w)(?:(?:bấm|nhấn|ấn)\s+(?:nút\s+)?(?:theo\s+dõi|follow|đăng\s+ký|like|thích)|đăng\s+ký\s+kênh|tối\s+nay[,]?\s+(?:dù\s+[^.,;!?]{0,25}[,]?\s+)?(?:bạn\s+)?(?:cứ\s+)?mở\s+(?:máy|khung\s+chat|một\s+khung))(?!\w)'
+    match: regex
+    scope: [thoai]
+    level: HARD
+    suggestion: "Không xin bấm theo dõi và không giao bài tập vụn; kết bằng sự thật hoặc lựa chọn của chính mình"
+
+  - id: gu_ra_cam
+    pattern: '(?<!\w)rà(?!\w)'
+    match: regex
+    scope: [thoai, micro]
+    level: HARD
+    suggestion: "Xem lại / soát / đọc lại"
+
+  - id: gu_tang_them
+    pattern: '(?<!\w)tặng\s+thêm(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Nói rõ người mua nhận được gì cụ thể, không dùng từ ưu đãi mập mờ"
+
+  - id: gu_ma_sat
+    pattern: '(?<!\w)ma\s+sát(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Chỗ khách còn ngại / chỗ khách dừng lại suy nghĩ"
+
+  - id: gu_mat_hang_dich_vu
+    pattern: '(?<!\w)mặt\s+hàng(?!\w)'
+    match: regex
+    scope: [thoai, micro]
+    level: HARD
+    suggestion: "Dịch vụ / công việc cụ thể mình đang làm"
+
+  - id: gu_de_lai_ten_ben_duoi
+    pattern: '(?<!\w)để\s+lại\s+(?:tên|thông\s+tin|số\s+điện\s+thoại)\s+(?:ở\s+)?(?:bên\s+)?dưới(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Nói đúng thao tác thật: nhắn tin trực tiếp hoặc bấm đăng ký ở đường dẫn"
+
+  - id: gu_ban_chi_can
+    pattern: '(?<!\w)bạn\s+chỉ\s+cần(?!\w)'
+    match: regex
+    scope: [giaima, thoai, micro]
+    level: HARD
+    suggestion: "Nói việc cụ thể và đúng độ khó thật, không biến việc khó thành lời hứa dễ dãi"
+
+  - id: gu_khong_phai_ban_kem
+    pattern: '(?<!\w)không\s+phải\s+(?:là\s+)?bạn\s+(?:kém|sai|dở|lười|thiếu)'
+    match: regex
+    scope: [giaima, thoai, micro, tusu]
+    level: HARD
+    suggestion: "Bỏ lời trấn an kiểu máy, nói thẳng điều người nghe tự làm được"
+
+  - id: gu_vuong_cam
+    pattern: '(?<!\w)vướng(?!\w)'
+    match: regex
+    scope: [micro]
+    level: HARD
+    suggestion: "Trên chữ màn hình và tiêu đề: đổi sang đang lăn tăn / chưa biết nên..."
+
+  - id: gu_qc_thuat_ngu_anh
+    pattern: '(?i:(?<!\w)(?:walk\s*(?:&|and|và|n)\s*talk|talking[\s-]*heads?|b[\s-]?rolls?|yap|intertitles?|j[\s-]?cut|d[\s-]?log\d?|polling)(?!\w))'
+    match: regex
+    scope: [micro]
+    level: HARD
+    suggestion: "Bỏ thuật ngữ tiếng Anh nội bộ; gọi bằng việc nhìn thấy: cảnh trám, vừa đi vừa nói, ngồi chia sẻ"
