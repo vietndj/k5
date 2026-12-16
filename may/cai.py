@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Bước cuối của bộ cài: ffmpeg riêng, lệnh tắt, kỹ năng Claude, tự kiểm. Chạy lại bao nhiêu lần cũng được."""
 from __future__ import annotations
-import os, shutil, subprocess, sys, sysconfig, tempfile
+import os, shutil, subprocess, sys, sysconfig, tempfile, time, zipfile
 from pathlib import Path
 
 for s in (sys.stdout, sys.stderr):
@@ -32,6 +32,18 @@ def dll_windows():
     (sp / "k5_dll.pth").write_text("import k5_dll\n", encoding="ascii")
 
 
+def tai_tep(u, dich, lan=6):
+    """Tải bằng curl có sẵn của máy: đứt thì nối tiếp, dưới 50 KB/giây suốt 20 giây thì nối lại."""
+    c = shutil.which("curl")
+    if not c: raise OSError("máy không có curl")
+    for i in range(lan):
+        r = subprocess.run([c, "-fsSL", "-C", "-", "--connect-timeout", "20", "--speed-limit", "50000", "--speed-time", "20", "-o", str(dich), u], capture_output=True, text=True, errors="replace")
+        if zipfile.is_zipfile(dich): return
+        if r.returncode in (0, 33, 36) or "416" in r.stderr: Path(dich).unlink(missing_ok=True)   # phần dở không dùng được: tải lại
+        print(f"  Mạng chập chờn, tải tiếp lần {i + 2}...", flush=True); time.sleep(2)
+    raise OSError("mạng quá chậm hoặc bị chặn")
+
+
 def dat_ffmpeg():
     b = K5 / "bin"; b.mkdir(parents=True, exist_ok=True)
     def duoc(p): 
@@ -40,7 +52,13 @@ def dat_ffmpeg():
     if duoc(b / f"ffmpeg{DUOI}") and duoc(b / f"ffprobe{DUOI}"): return
     try:
         from static_ffmpeg import run
-        for p in run.get_or_fetch_platform_executables_else_raise(): shutil.copy2(p, b / Path(p).name)
+        z = K5 / "tai_ffmpeg.zip"; tai_tep(run.get_platform_http_zip(), z)
+        with zipfile.ZipFile(z) as g:
+            for m in g.namelist():
+                if Path(m).name in (f"ffmpeg{DUOI}", f"ffprobe{DUOI}"):
+                    with g.open(m) as v, open(b / Path(m).name, "wb") as r: shutil.copyfileobj(v, r)
+        z.unlink()
+        for t in ("ffmpeg", "ffprobe"): (b / f"{t}{DUOI}").chmod(0o755)
     except Exception as e:
         print("  Nguồn ffmpeg chính không tải được, dùng nguồn dự phòng:", str(e)[:120])
     if not duoc(b / f"ffmpeg{DUOI}"):

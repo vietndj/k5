@@ -12,6 +12,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.os }}", path: "${{ runner.temp }}/**/Video_Xong/*.xem.jpg", if-no-files-found: ignore }
+  windows-lenh-that:
+    runs-on: windows-latest
+    steps:
+      - name: Install from the internet with the exact command shown on the page
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/vietndj/k5/main/cai.ps1 | iex"
+      - name: Same command again from Git Bash, as Claude does (update)
+        shell: bash
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/vietndj/k5/main/cai.ps1 | iex"
+          "$HOME/.k5_studio/k5" kho && ls ~/.claude/skills
   mac:
     runs-on: macos-latest
     steps:
