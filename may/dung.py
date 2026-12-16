@@ -325,7 +325,7 @@ def dung(kh_file, nhap=False):
     # nhạc
     nhac = None; ten_nhac = ""
     if kh.get("nhac", "nhe") not in (None, False, "", "khong"):
-        nhac, ten_nhac = lay_nhac(kh.get("nhac", "focus"), tong / FPS, ten)
+        nhac, ten_nhac = lay_nhac(kh.get("nhac", "focus"), tong / FPS, ten); ten_nhac = kh.get("ten_nhac") or ten_nhac
     # chữ
     ve, hop = _chu(kh, chu_ra, W, H, tong)
     td, pdy, pdh = hop
@@ -411,7 +411,7 @@ def theo_nhac(nguon, ten, mood="vui", khung="9:16", dai=25):
     q = dict(ten=ten, clip=[dict(id=f"c{i + 1:02d}", may_quay="", **t) for i, (_, t) in enumerate(tep)], nhom=[])
     ph = nen.lam_viec() / "Phien" / nen.ten_file(ten); ph.mkdir(parents=True, exist_ok=True); nen.ghi(ph / "quet.json", q)
     moc = [round(i * b * FPS) for i in range(len(chon) + 1)]
-    kh = dict(ten=ten, phien=str(ph), khung=khung, nhac=str(nhac) if nhac else "khong", nhac_tu=round(o, 3), phu_de=False,
+    kh = dict(ten=ten, phien=str(ph), khung=khung, nhac=str(nhac) if nhac else "khong", ten_nhac=tn, nhac_tu=round(o, 3), phu_de=False,
               doan=[dict(hinh=f"c{i + 1:02d}", tu=round(g, 2), dai=(y - x) / FPS) for (i, g), x, y in zip(chon, moc, moc[1:])])
     return dung(kh)
 
