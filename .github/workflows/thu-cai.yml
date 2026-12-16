@@ -9,6 +9,9 @@ jobs:
       - name: Install with Windows PowerShell 5.1, unicode home with spaces
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -File thu\win.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.os }}", path: "${{ runner.temp }}/**/Video_Xong/*.xem.jpg", if-no-files-found: ignore }
   mac:
     runs-on: macos-latest
     steps:

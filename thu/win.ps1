@@ -11,7 +11,10 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 $env:K5_STUDIO_HOME = "$h\.k5_studio"
 $ErrorActionPreference = 'Continue'
 & "$h\.k5_studio\k5.cmd" kho; if ($LASTEXITCODE -ne 0) { exit 2 }
-& 'C:\Program Files\Git\bin\bash.exe' -c '"$(cygpath -u "$K5_STUDIO_HOME")/k5" ho-so nghe=banh'; if ($LASTEXITCODE -ne 0) { exit 3 }
+$b = "$h\bash_test.sh"
+[IO.File]::WriteAllText($b, ('"' + ($env:K5_STUDIO_HOME -replace '\\','/') + '/k5" ho-so nghe="th' + [char]0x1EE3 + ' banh"' + "`n"), (New-Object Text.UTF8Encoding $false))
+& 'C:\Program Files\Git\bin\bash.exe' $b; if ($LASTEXITCODE -ne 0) { exit 3 }
+Select-String -LiteralPath "$h\.claude\skills\k5-edit\SKILL.md" -Pattern 'k5.cmd' | ForEach-Object { $_.Line }
 & "$h\.k5_studio\venv\Scripts\python.exe" "$repo\thu\thu_may.py"; if ($LASTEXITCODE -ne 0) { exit 4 }
 & "$h\.k5_studio\k5.cmd" nhap "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 Get-ChildItem "$h\.claude\skills" | ForEach-Object { $_.Name }

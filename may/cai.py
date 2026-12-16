@@ -69,7 +69,10 @@ def ky_nang():
         elif dich.exists(): shutil.rmtree(dich)
         shutil.copytree(d, dich)
         for f in dich.rglob("*.md"):
-            f.write_text(f.read_text(encoding="utf-8").replace("{{K5}}", lenh).replace("{{GOI}}", GOI.as_posix()), encoding="utf-8", newline="\n")
+            t = f.read_text(encoding="utf-8").replace("{{K5}}", lenh).replace("{{GOI}}", GOI.as_posix())
+            if WIN and f.name == "SKILL.md":
+                t = t.rstrip() + f'\n\n## Máy Windows không có Bash\nChạy mọi lệnh ở trên bằng PowerShell, thay phần đầu thành: `& "{K5 / "k5.cmd"}" <lệnh>`\n'
+            f.write_text(t, encoding="utf-8", newline="\n")
         ten.append(d.name)
     return ten
 
