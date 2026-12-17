@@ -38,7 +38,7 @@ if (-not (Test-Path -LiteralPath $uv)) {
 $py = "$K5\venv\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $py)) { & $uv venv -q --python 3.12 --python-preference only-managed "$K5\venv"; Check 'python' }
 Write-Host '[3/4] Installing video libraries (first time: 3-8 minutes)...'
-& $uv pip install -q --upgrade --python $py -r "$K5\goi\requirements.txt"; Check 'libraries'
+& $uv pip install -q --upgrade --only-binary :all: --python $py -r "$K5\goi\requirements.txt"; Check 'libraries'
 Remove-Item -LiteralPath "$K5\uv_cache" -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host '[4/4] Adding skills to Claude and self-test...'
 $env:PYTHONUTF8 = '1'

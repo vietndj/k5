@@ -18,7 +18,7 @@ if [ ! -x "$K5/bin/uv" ]; then
 fi
 [ -x "$K5/venv/bin/python" ] || "$K5/bin/uv" venv -q --python 3.12 --python-preference only-managed "$K5/venv"
 echo "[3/4] Cài thư viện dựng video (lần đầu khoảng 2-5 phút)..."
-"$K5/bin/uv" pip install -q --upgrade --python "$K5/venv/bin/python" -r "$K5/goi/requirements.txt"
+"$K5/bin/uv" pip install -q --upgrade --only-binary :all: --python "$K5/venv/bin/python" -r "$K5/goi/requirements.txt"
 rm -rf "$K5/uv_cache"
 echo "[4/4] Đặt kỹ năng vào Claude và tự kiểm..."
 PYTHONUTF8=1 "$K5/venv/bin/python" "$K5/goi/may/cai.py"
