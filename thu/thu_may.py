@@ -28,6 +28,6 @@ assert len(n["clip"]) == 2 and abs(max(n["clip"].values()) - 3.2) < .06, n["clip
 print("Khớp hai máy:", n["clip"], "| số chữ nghe được:", len(n["chu"]))
 if loi: assert len(n["chu"]) > 5, "không bóc được lời"
 else: am(T.parent / "t.wav", goc); print("Bộ nghe chạy:", len(nen.boc_loi(T.parent / "t.wav", "base")), "chữ"); (T.parent / "t.wav").unlink()
-ra = dung.dung(dict(ten="Thử tiếng Việt", phien="thu-may", tieu_de="Thử chữ có dấu: Ữ Ặ Đ", nhac="chill", doan=[
+ra = dung.dung(dict(ten="Thử tiếng Việt", phien="thu-may", tieu_de="Thử chữ có dấu: Ữ Ặ Đ", ket_thuc="Theo dõi để xem phần tiếp", nhac="chill", doan=[
     dict(nhom=n["id"], tu=4, den=12, canh_tram=[dict(id=moi[0]["id"], tai=6, dai=2)]), dict(hinh="c01", tu=2, dai=2)]))
 assert ra.is_file(); dung.theo_nhac([str(T)], "thu-nhac", "vui", "1:1", 8); kho.tinh_trang(); print("THỬ MÁY: ĐẠT")

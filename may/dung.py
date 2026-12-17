@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Quét footage nhiều máy quay (khớp bằng tiếng) và dựng theo ke_hoach.json."""
 from __future__ import annotations
-import json, math, re, subprocess, sys, threading, wave
+import json, math, re, subprocess, sys, threading, unicodedata, wave
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -148,8 +148,9 @@ def _cau(chu, nghi=.55, dai=170):
 
 # ───────────────────────────── DỰNG ─────────────────────────────
 def _sua(chu, bang):
-    g = lambda s: re.sub(r"[^\w]", "", s.lower())
+    g = lambda s: re.sub(r"[^\w]", "", unicodedata.normalize("NFC", s).lower())
     for sai, dung in (bang or {}).items():
+        dung = unicodedata.normalize("NFC", dung)
         s = [g(x) for x in sai.split()]; d = dung.split(); i = 0
         if not s: continue
         while i + len(s) <= len(chu):
@@ -368,8 +369,24 @@ def dung(kh_file, nhap=False):
     nen.ghi(nen.lam_viec() / "Phien" / f"ke_hoach_{ra.stem}.json", kh)
     for f in tam.glob("*"): f.unlink()
     tam.rmdir()
-    kiem(ra, tong / FPS, ten_nhac)
+    dat = kiem(ra, tong / FPS, ten_nhac)
+    bao_telegram(ra, tong / FPS, dat, nhap)
     return ra
+
+
+def bao_telegram(f, dai, dat, nhap):
+    """Dựng xong thì gửi video về Telegram của người dùng (nếu đã nối). Lỗi gửi không làm hỏng việc dựng."""
+    if nen.cau_hinh().get("tu_gui_telegram", True) is False: return
+    try:
+        sys.path.insert(0, str(nen.GOI / "may" / "gui" / "scripts")); sys.path.insert(0, str(nen.GOI / "may" / "core"))
+        import drive_tele_helper as g
+        tk, chat = g.tg.resolve_bot_credentials()
+        if not tk or not chat: return
+        loai = "Bản xem nhanh" if nhap else "Video xong"
+        r = g.gui_tele(Path(f), f"🎬 {loai}: {Path(f).stem}\n{int(dai // 60)}:{int(dai % 60):02d} phút" + ("" if dat else " · máy kiểm thấy cần sửa, đang xem lại"))
+        if not r["sent"]: g.tg.tg_send_text(tk, chat, f"🎬 {loai}: {Path(f).stem}\nFile nằm trên máy, chưa gửi được: {r['ly_do']}")
+        print("TELEGRAM: " + ("đã gửi video về điện thoại" if r["sent"] else "đã báo tin, " + r["ly_do"]))
+    except Exception as e: print("TELEGRAM: chưa gửi được (" + str(e)[:120] + ")")
 
 
 _CK = {}
@@ -446,9 +463,11 @@ def uu_tien(k, theo, n, tam, s):
 def _chu(kh, chu, W, H, tong):
     """Vẽ tiêu đề + phụ đề thành dòng khung RGBA 15 hình/giây."""
     from PIL import Image, ImageDraw
+    nfc = lambda x: unicodedata.normalize("NFC", str(x or ""))
+    chu = [(nfc(c), a, b, d) for c, a, b, d in chu]
     doc_ = H > W; co = int(W * (.058 if doc_ else .031)); f = nen.font(co)
     th = int(H * (.2 if doc_ else .26)); ty = int(H * (.1 if doc_ else .05)); pdh = int(co * 3.2); pdy = int(H * (.70 if doc_ else .80)); pdh -= pdh % 2; th -= th % 2
-    kh_pd = kh.get("phu_de", True); nhan = {re.sub(r"\W", "", w.lower()) for t in kh.get("nhan_manh", []) for w in t.split()}
+    kh_pd = kh.get("phu_de", True); nhan = {re.sub(r"\W", "", w.lower()) for t in kh.get("nhan_manh", []) for w in nfc(t).split()}
     mau_nhan = kh.get("mau_nhan", "#FFD84A"); cum = []
     if kh_pd:
         for c, a, b, d in chu:
@@ -474,21 +493,59 @@ def _chu(kh, chu, W, H, tong):
                 d.text((x, y), ws[i], font=f, fill=m, stroke_width=vien, stroke_fill=(0, 0, 0, 215)); x += do[i] + kc
             y += int(co * 1.32)
         return im
-    td = str(kh.get("tieu_de") or "").strip(); anh_td = Image.new("RGBA", (W, th))
-    if td:
-        d = ImageDraw.Draw(anh_td); c2 = int(co * 1.18)
+    def the(chu_, nen_, mau_chu, mau_vach):
+        """Một thẻ chữ giữa dải trên: hộp bo góc, vạch màu bên trái, tự thu cỡ cho vừa."""
+        im = Image.new("RGBA", (W, th)); chu_ = nfc(chu_).strip()
+        if not chu_: return im
+        d = ImageDraw.Draw(im); c2 = int(co * 1.18)
         while True:
-            f2 = nen.font(c2); dg, r = [""], 0
-            for w in td.split():
-                if d.textlength((dg[-1] + " " + w).strip(), f2) > W * .82 and dg[-1]: dg.append(w)
+            f2 = nen.font(c2); dg = [""]
+            for w in chu_.split():
+                if d.textlength((dg[-1] + " " + w).strip(), f2) > W * .80 and dg[-1]: dg.append(w)
                 else: dg[-1] = (dg[-1] + " " + w).strip()
-            if len(dg) * c2 * 1.5 < th or c2 < 24: break
+            if len(dg) * c2 * 1.62 + 12 < th or c2 < 24: break
             c2 -= 4
+        if len(dg) > 1:  # chia đều các dòng, không để một chữ lẻ rơi xuống dòng dưới
+            gh = max(d.textlength(chu_, f2) / len(dg) * 1.08, max(d.textlength(w, f2) for w in chu_.split()))
+            while True:
+                dg2 = [""]
+                for w in chu_.split():
+                    if d.textlength((dg2[-1] + " " + w).strip(), f2) > gh and dg2[-1]: dg2.append(w)
+                    else: dg2[-1] = (dg2[-1] + " " + w).strip()
+                if len(dg2) <= len(dg): dg = dg2; break
+                gh *= 1.06
         y = 6
         for l in dg:
-            w = d.textlength(l, f2); x = (W - w) / 2
-            d.rounded_rectangle((x - 20, y, x + w + 20, y + c2 * 1.42), 10, fill=(255, 255, 255, 242)); d.text((x, y + c2 * .1), l, font=f2, fill="#141414"); y += int(c2 * 1.48)
-    tat = b"\0" * (W * th * 4); td_b = anh_td.tobytes(); trong = b"\0" * (W * pdh * 4); luc_td = float(kh.get("tieu_de_giay", 3.2)) if td else 0
+            w = d.textlength(l, f2); x = (W - w) / 2; cao = int(c2 * 1.55)
+            d.rounded_rectangle((x - 24, y, x + w + 24, y + cao), 12, fill=nen_)
+            d.rounded_rectangle((x - 24, y, x - 14, y + cao), 4, fill=mau_vach)
+            d.text((x + 4, y + cao / 2), l, font=f2, fill=mau_chu, anchor="lm"); y += cao + int(c2 * .14)
+        return im
+
+    def bay(im, p, len_=True):
+        """p 0→1: thẻ trượt từ trên xuống + hiện dần (ease-out)."""
+        p = max(0., min(1., p)); e = 1 - (1 - p) ** 3
+        if e >= .999: return im.tobytes()
+        o = Image.new("RGBA", (W, th)); a = im.copy(); a.putalpha(a.getchannel("A").point(lambda v: int(v * e)))
+        o.paste(a, (0, int(-th * .35 * (1 - e)) if len_ else 0), a); return o.tobytes()
+
+    td = nfc(kh.get("tieu_de")).strip(); anh_td = the(td, (255, 255, 255, 242), "#141414", mau_nhan)
+    kt = nfc(kh.get("ket_thuc")).strip(); anh_kt = the(kt, (20, 20, 20, 228), "white", mau_nhan)
+    tat = b"\0" * (W * th * 4); trong = b"\0" * (W * pdh * 4); luc_td = float(kh.get("tieu_de_giay", 3.2)) if td else 0
+    dai = tong / FPS; luc_kt = max(luc_td + .5, dai - float(kh.get("ket_thuc_giay", 2.6))) if kt else dai + 1
+    vao, ra_ = .35, .3
+    td_k = {n: bay(anh_td, n / 15 / vao) for n in range(int(vao * 15) + 1)}
+    td_r = {n: bay(anh_td, n / 15 / ra_, False) for n in range(int(ra_ * 15) + 1)}
+    kt_k = {n: bay(anh_kt, n / 15 / vao) for n in range(int(vao * 15) + 1)}
+    td_b, kt_b = anh_td.tobytes(), anh_kt.tobytes()
+
+    def tren(t):
+        if t < luc_td:
+            n = int(t * 15); con = int((luc_td - t) * 15)
+            return td_k[n] if n in td_k else td_r[con] if con in td_r else td_b
+        if t >= luc_kt:
+            n = int((t - luc_kt) * 15); return kt_k.get(n, kt_b)
+        return tat
 
     def chay_():
         i, cu, b = 0, None, trong
@@ -497,7 +554,7 @@ def _chu(kh, chu, W, H, tong):
             while i < len(cum) and t >= cum[i]["b"]: i += 1
             j = i if i < len(cum) and cum[i]["a"] <= t + .03 else None
             if j != cu: b = ve_pd(cum[j]["c"]).tobytes() if j is not None else trong; cu = j
-            yield (td_b if t < luc_td else tat) + b
+            yield tren(t) + b
     return chay_(), ((ty, th), pdy, pdh)
 
 

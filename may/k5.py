@@ -32,7 +32,7 @@ def main():
     x = c("ho-so", "xem hoặc sửa hồ sơ người dùng"); x.add_argument("cap", nargs="*", help="khoá=giá trị")
     x = c("mo", "mở file hoặc thư mục"); x.add_argument("duong", nargs="?")
     x = c("sao-luu", "chép kho và video xong lên Google Drive"); x.add_argument("--video", action="store_true")
-    c("noi-telegram", "nối bot Telegram qua trang trên máy"); c("cap-nhat", "lấy bản mới"); c("go-bo", "gỡ bộ công cụ, giữ video")
+    c("noi-telegram", "nối bot Telegram qua trang trên máy"); c("ket-noi", "trang hướng dẫn nối Telegram, Google Drive, GitHub"); c("cap-nhat", "lấy bản mới"); c("go-bo", "gỡ bộ công cụ, giữ video")
     for t, h in (("soat-loi", "soát từ sáo trong kịch bản"), ("soat-khung", "soát khung 8 khúc"), ("nen-ghi-am", "bóc file ghi âm"), ("kich-ban", "bộ kịch bản theo câu hỏi"), ("html", "xuất trang HTML"), ("gui", "gửi Drive/Telegram")):
         x = c(t, h); x.add_argument("a", nargs=argparse.REMAINDER)
     bo = {"soat-loi": "kich_ban/scripts/verify_voice.py", "soat-khung": "kich_ban/scripts/soat_khung.py", "nen-ghi-am": "kich_ban/scripts/nen_bang_ghi_am.py",
@@ -61,11 +61,13 @@ def main():
             k, _, v = x.partition("="); d[k] = v
             if k == "name": d["student_name"] = v
             if k == "thu_muc_lam_viec": g = nen.cau_hinh(); g[k] = str(Path(v).expanduser()); nen.ghi(nen.K5 / "config.json", g)
+            if k == "tu_gui_telegram": g = nen.cau_hinh(); g[k] = v.strip().lower() not in ("0", "false", "tat", "tắt", "khong", "không"); nen.ghi(nen.K5 / "config.json", g)
         if a.cap: nen.ghi(f, d)
         print(json.dumps(d, ensure_ascii=False, indent=1) if d else "Chưa có hồ sơ."); print("Thư mục làm việc:", nen.lam_viec()); return 0
     if a.l == "mo": return mo(Path(a.duong).expanduser() if a.duong else nen.lam_viec())
     if a.l == "sao-luu": import noi; return noi.sao_luu(a.video)
     if a.l == "noi-telegram": import noi; return noi.telegram()
+    if a.l == "ket-noi": import noi; return noi.telegram(day_du=True)
 
 
 def mo(f):

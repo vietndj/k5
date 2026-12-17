@@ -27,7 +27,7 @@ Viết `ke_hoach.json` vào thư mục phiên:
 ```json
 {
  "ten": "ba loi nhuom toc tai nha", "phien": "<thư mục phiên máy in ra>",
- "khung": "9:16", "tieu_de": "Ba lỗi khi nhuộm tóc ở nhà", "nhac": "focus", "sac": "tu_nhien", "nhip": 5,
+ "khung": "9:16", "tieu_de": "Ba lỗi khi nhuộm tóc ở nhà", "ket_thuc": "Theo dõi để xem lỗi thứ tư", "nhac": "focus", "sac": "tu_nhien", "nhip": 5,
  "sua_chu": {"chữ nghe sai": "chữ đúng"}, "nhan_manh": ["từ khoá"],
  "doan": [
   {"nhom": "n1", "tu": 42.1, "den": 51.8, "goc": "auto", "canh_tram": [{"id": "c07@12", "tai": 45.0, "dai": 3, "tam": [0.72, 0.55]}, {"id": "ct0012", "tai": 49.2, "dai": 2.5}]},
@@ -44,6 +44,9 @@ Viết `ke_hoach.json` vào thư mục phiên:
 - `nhac`: `focus`, `chill`, `epic`, `vui`, đường dẫn file nhạc của họ, hoặc `khong`.
 - `sac`: `tu_nhien`, `am`, `lanh`, `dam`, `den_trang`.
 - `sua_chu`: soát chính tả phụ đề, nhất là tên riêng và từ nghề. Chỉ sửa chữ nghe sai, không đổi lời.
+- `tieu_de` (mở đầu): câu móc 4 đến 9 chữ, nói đúng điều người xem được, không giật tít sai. Thẻ trượt vào ở giây đầu, hiện `tieu_de_giay` giây (mặc định 3.2) rồi mờ đi. Viết đủ dấu tiếng Việt.
+- `ket_thuc` (thẻ cuối): **luôn có**, một câu kêu gọi ngắn theo cách xưng hô trong hồ sơ, ví dụ "Theo dõi để xem phần 2", "Nhắn tin để đặt lịch". Hiện ở `ket_thuc_giay` giây cuối (mặc định 2.6). Video dưới 10 giây thì bỏ.
+- Sau khi dựng: soi ảnh lưới xem chữ có đủ dấu, không vỡ, không đè mặt. Dấu hỏng là lỗi phải sửa trước khi đưa.
 - `phu_de`: false nếu không cần chữ. `nghi_toi_da`: giây nghỉ tối đa giữa hai câu, mặc định 0.6.
 
 **Cảnh trám:** ba giây đầu để thấy mặt người nói, trừ khi cảnh trám mạnh hơn hẳn. Sau đó cứ 6 đến 12 giây một cảnh, dài 2 đến 4 giây, hình phải nói đúng điều đang nói. Tìm trong clip vừa quay trước, rồi `{{K5}} tim "<câu>" --chieu dọc`. Không có cảnh hợp thì để mặt người nói, không đắp cho có. Tránh cảnh "CÓ CHỮ".

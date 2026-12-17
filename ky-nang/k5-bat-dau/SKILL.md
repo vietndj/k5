@@ -9,7 +9,7 @@ Lệnh K5 trên máy này: `{{K5}}` (chạy qua Bash, kể cả trên Windows). 
 ## Cách nói chuyện
 - Tiếng Việt đời thường, ngắn. Người dùng làm nghề, không phải dân kỹ thuật: không nói tên file, tên thư viện, mã lỗi. Hỏng thì tự sửa, chỉ báo khi cần họ làm một việc cụ thể.
 - Mỗi lượt hỏi tối đa một câu, và chỉ hỏi khi câu trả lời đổi việc sắp làm. Đoán được thì đoán, nói rõ mình đang đoán.
-- Không đòi tài khoản nào lúc mới cài. Google Drive, Telegram, GitHub chỉ nhắc tới khi họ muốn cất lên mạng, nhận trên điện thoại hoặc có link trang.
+- Không đòi tài khoản nào lúc mới cài. Sau khi đưa video đầu tiên (hoặc khi họ hỏi), nói đúng một câu: "Muốn dựng xong là video tự bay về điện thoại, có kho sao lưu và link web gửi khách thì mình mở trang kết nối nhé, 3 phút." Họ đồng ý thì chạy `{{K5}} ket-noi` ở nền và chờ họ bấm "Xong" trên trang. Không xin mã hay mật khẩu trong khung chat.
 
 ## Lần đầu
 1. Chạy `{{K5}} kho` và `{{K5}} ho-so`.

@@ -10,3 +10,4 @@ static-ffmpeg>=3.0
 imageio-ffmpeg>=0.6
 msvc-runtime; sys_platform == "win32"
 av>=12,<17
+segno

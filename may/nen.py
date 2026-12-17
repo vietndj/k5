@@ -275,4 +275,4 @@ def boc_loi(wav, co=None):
     if len(am) < 1600: return []
     ds, _ = m.transcribe(am, language="vi", word_timestamps=True, vad_filter=True, beam_size=3,
                          condition_on_previous_text=False)
-    return [[w.word.strip(), round(w.start, 2), round(w.end, 2)] for s in ds for w in (s.words or []) if w.word.strip()]
+    return [[unicodedata.normalize("NFC", w.word.strip()), round(w.start, 2), round(w.end, 2)] for s in ds for w in (s.words or []) if w.word.strip()]
