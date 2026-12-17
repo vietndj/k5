@@ -165,10 +165,22 @@ def _sua(chu, bang):
 _KHOA = threading.Lock()
 
 
-def _cat_khung(w, h, W, H, mats, zoom):
-    """Ô cắt trong hình gốc, giữ mặt ở giữa ngang và khoảng 38% từ trên xuống."""
+def _kiem_tam(v, nhan="tam"):
+    if v is None: return None
+    if not isinstance(v, (list, tuple)) or len(v) != 2 or any(isinstance(z, bool) or not isinstance(z, (int, float)) for z in v):
+        raise SystemExit(f"{nhan}: 'tam' phải là mảng 2 số [x, y] trong khoảng 0..1 (nhận {v!r}).")
+    tx, ty = float(v[0]), float(v[1])
+    if not (math.isfinite(tx) and math.isfinite(ty) and 0.0 <= tx <= 1.0 and 0.0 <= ty <= 1.0):
+        raise SystemExit(f"{nhan}: 'tam' phải nằm trong khoảng 0..1 (nhận [{tx}, {ty}]).")
+    return (tx, ty)
+
+
+def _cat_khung(w, h, W, H, mats, zoom, tam=None):
+    """Ô cắt trong hình gốc, giữ mặt ở giữa ngang và khoảng 38% từ trên xuống (hoặc theo tâm chỉ định)."""
     s = max(W / w, H / h) * zoom; cw, ch = W / s, H / s; cx, cy = .5, .5
-    if mats:
+    if tam is not None:
+        cx, cy = _kiem_tam(tam)
+    elif mats:
         M = [m for m in mats if m[2] * m[3] > .4 * mats[0][2] * mats[0][3]]
         x0, x1 = min(m[0] for m in M), max(m[0] + m[2] for m in M)
         if (x1 - x0) * w > cw * .92: M = mats[:1]; x0, x1 = M[0][0], M[0][0] + M[0][2]
@@ -189,7 +201,7 @@ def dung(kh_file, nhap=False):
     tam = nen.lam_viec() / "Phien" / f".dung_{nen.ten_file(ten)}"; tam.mkdir(parents=True, exist_ok=True)
     for f in tam.glob("*"): f.unlink()
 
-    nen_hinh, tram, loi, chu_ra = [], [], [], []   # nen_hinh: [khung đầu, số khung, nguồn, giây nguồn, zoom]
+    nen_hinh, tram, loi, chu_ra = [], [], [], []   # nen_hinh: [khung đầu, số khung, nguồn, giây nguồn, zoom, tam]
     vt = 0; xoay = {}
 
     def nguon(ma):
@@ -202,10 +214,11 @@ def dung(kh_file, nhap=False):
 
     for so_d, d in enumerate(kh["doan"]):
         dau_doan = vt
+        tam_d = _kiem_tam(d["tam"], f"Đoạn {so_d + 1}") if "tam" in d else None
         if d.get("hinh"):
             c, g, _ = nguon(d["hinh"]); g = float(d.get("tu", g)); dai = min(float(d.get("dai") or float(d.get("den", g + 4)) - g), c["dai"] - g - .05)
             if dai < .3: raise SystemExit(f"Đoạn {so_d + 1}: clip {d['hinh']} không đủ dài.")
-            n = round(dai * FPS); nen_hinh.append([vt, n, d["hinh"], g, 1.0])
+            n = round(dai * FPS); nen_hinh.append([vt, n, d["hinh"], g, 1.0, tam_d])
             if d.get("giu_tieng"): loi.append((vt, n, c["file"], g, .5))
             vt += n; continue
         if d.get("nhom") not in nhom: raise SystemExit(f"Đoạn {so_d + 1}: không có nhóm '{d.get('nhom')}'.")
@@ -243,7 +256,7 @@ def dung(kh_file, nhap=False):
                 elif vt > tu_luc and s != moc[0]: pass
                 elif vt > tu_luc: kieu = 1 - kieu   # cắt nghỉ trên cùng góc: nhích cỡ hình để không giật
                 xoay[goc_hien] = xoay.get(goc_hien, 0) + f
-                nen_hinh.append([vt, f, goc_hien, s - n["clip"][goc_hien], 1.12 if kieu else 1.0])
+                nen_hinh.append([vt, f, goc_hien, s - n["clip"][goc_hien], 1.12 if kieu else 1.0, None])
                 for g in n["tieng"]:
                     x, y = max(s, g["tu"]), min(t, g["den"])
                     if y - x > .02: loi.append((vt + round((x - s) * FPS), round((y - x) * FPS), theo[g["clip"]]["file"], x - n["clip"][g["clip"]], 1.0))
@@ -255,22 +268,23 @@ def dung(kh_file, nhap=False):
                 if g < t: return v + max(0, round((g - s) * FPS))
             return vt
         chu_ra += [[c, ra_luc(a) / FPS, min(vt, ra_luc(b)) / FPS, so_d] for c, a, b in _sua(chu, kh.get("sua_chu"))]
-        for t in d.get("canh_tram", []):
+        for so_t, t in enumerate(d.get("canh_tram", [])):
+            tam_t = _kiem_tam(t["tam"], f"Đoạn {so_d + 1} canh_tram #{so_t + 1}") if "tam" in t else None
             c, g, _ = nguon(t["id"]); bd = ra_luc(float(t.get("tai", a0))); n2 = round(min(float(t.get("dai", 3)), c["dai"] - g - .05) * FPS)
             n2 = min(n2, vt - bd)
             if 0 < vt - bd - n2 < 15 and (vt - bd) / FPS < c["dai"] - g: n2 = vt - bd
-            if n2 >= 12: tram.append([bd, n2, t["id"], g, 1.0])
+            if n2 >= 12: tram.append([bd, n2, t["id"], g, 1.0, tam_t])
     tong = vt
     # đè cảnh trám lên hình nền
     hinh = nen_hinh
-    for t in sorted(tram):
+    for t in sorted(tram, key=lambda z: z[:5]):
         moi = []
         for h in hinh:
             a, b = h[0], h[0] + h[1]; x, y = t[0], t[0] + t[1]
             if y <= a or x >= b: moi.append(h); continue
             if x > a: moi.append([a, x - a, *h[2:]])
-            if y < b: moi.append([y, b - y, h[2], h[3] + (y - a) / FPS, h[4]])
-        hinh = sorted(moi + [t])
+            if y < b: moi.append([y, b - y, h[2], h[3] + (y - a) / FPS, *h[4:]])
+        hinh = sorted(moi + [t], key=lambda z: z[:5])
     # lát quá ngắn (<0.4s) thì cho cảnh trước kéo dài ra
     gon = []
     for h in hinh:
@@ -299,7 +313,7 @@ def dung(kh_file, nhap=False):
 
     def lam(i):
         h, (_, mats) = hinh[i], dos[i]; c, _, _ = nguon(h[2]); ma = str(h[2]).partition("@")[0]
-        cw, ch, x, y = _cat_khung(c["w"], c["h"], W, H, mats, h[4])
+        cw, ch, x, y = _cat_khung(c["w"], c["h"], W, H, mats, h[4], h[5])
         ra = tam / f"h{i:04d}.mp4"
         vf = (f"fps={FPS},crop={cw}:{ch}:{x}:{y},scale={W}:{H}:flags=lanczos,setsar=1,{nen.vao_mau(mau[ma])},lut3d={ma}.cube:interp=tetrahedral,{nen.RA_MAU},"
               f"tpad=stop_mode=clone:stop_duration=2")

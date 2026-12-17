@@ -30,8 +30,8 @@ Viết `ke_hoach.json` vào thư mục phiên:
  "khung": "9:16", "tieu_de": "Ba lỗi khi nhuộm tóc ở nhà", "nhac": "focus", "sac": "tu_nhien", "nhip": 5,
  "sua_chu": {"chữ nghe sai": "chữ đúng"}, "nhan_manh": ["từ khoá"],
  "doan": [
-  {"nhom": "n1", "tu": 42.1, "den": 51.8, "goc": "auto", "canh_tram": [{"id": "c07@12", "tai": 45.0, "dai": 3}, {"id": "ct0012", "tai": 49.2, "dai": 2.5}]},
-  {"hinh": "c11", "tu": 3, "dai": 2.5, "giu_tieng": true},
+  {"nhom": "n1", "tu": 42.1, "den": 51.8, "goc": "auto", "canh_tram": [{"id": "c07@12", "tai": 45.0, "dai": 3, "tam": [0.72, 0.55]}, {"id": "ct0012", "tai": 49.2, "dai": 2.5}]},
+  {"hinh": "c11", "tu": 3, "dai": 2.5, "tam": [0.35, 0.6], "giu_tieng": true},
   {"nhom": "n1", "tu": 60.4, "den": 74.0}
  ]
 }
@@ -40,6 +40,7 @@ Viết `ke_hoach.json` vào thư mục phiên:
 - `goc`: `auto` để máy luân phiên góc có mặt rõ, hoặc mã clip, hoặc danh sách mã. `bo_goc`: góc không dùng làm hình nói.
 - `canh_tram.tai`: mốc giây **trong nhóm** lúc lời đó vang lên. `c07@12` là clip c07 từ giây 12. `ct…` là cảnh trong kho.
 - `hinh`: đoạn không lời, cho nhạc hoặc tiếng hiện trường chạy.
+- `tam`: `[x, y]` từ `0` đến `1` trên hình gốc sau khi đã xoay đúng chiều, tuỳ chọn cho mỗi `hinh` và mỗi mục `canh_tram` để đặt tâm vùng cắt. Cảnh không có mặt thì nhìn khung hình, ghi tâm hành động chính; cảnh có mặt mà hành động mới là chính (tay đang làm) cũng ghi; không chắc thì bỏ trống.
 - `nhac`: `focus`, `chill`, `epic`, `vui`, đường dẫn file nhạc của họ, hoặc `khong`.
 - `sac`: `tu_nhien`, `am`, `lanh`, `dam`, `den_trang`.
 - `sua_chu`: soát chính tả phụ đề, nhất là tên riêng và từ nghề. Chỉ sửa chữ nghe sai, không đổi lời.
@@ -51,7 +52,7 @@ Viết `ke_hoach.json` vào thư mục phiên:
 ```bash
 {{K5}} dung "<ke_hoach.json>"
 ```
-Xem ảnh lưới `.xem.jpg` máy in ra: mặt có bị cắt, chữ có đè mặt, cảnh trám có đúng ý, màu có lệch không. Dòng KIỂM MÁY phải ĐẠT. Sai thì sửa kế hoạch, dựng lại, rồi mới đưa cho họ. Xong thì `{{K5}} mo "<video>"`.
+Xem ảnh lưới `.xem.jpg` máy in ra: mặt có bị cắt, hành động có ở giữa không, chữ có đè mặt, cảnh trám có đúng ý, màu có lệch không. Dòng KIỂM MÁY phải ĐẠT. Sai thì sửa kế hoạch, dựng lại, rồi mới đưa cho họ. Xong thì `{{K5}} mo "<video>"`.
 
 Không có lời nói (toàn cảnh đẹp): viết `doan` gồm các `hinh` 1,5 đến 3 giây, hoặc chạy nhanh `{{K5}} theo-nhac "<thư mục>" --ten "<tên>" --mood vui`.
 
