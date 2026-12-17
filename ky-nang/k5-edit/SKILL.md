@@ -11,8 +11,8 @@ Lệnh: `{{K5}}`. **Ra một bản xem được trước, hỏi sau.** Không h�
 {{K5}} quet "<thư mục hoặc các file>" --ten "<tên ngắn>"
 ```
 Chạy nền nếu nhiều clip. Máy tự khớp các máy quay theo tiếng (không cần giờ máy đúng), gom thành nhóm `n1, n2…`, bóc lời, làm lưới ảnh. Xong thì:
-- Đọc `loi.txt`: lời nói có mốc giây theo từng nhóm.
-- Xem hết các `luoi_*.jpg`: mỗi ô là một clip, bốn khung, mã `c01…` ở trên. Ghi nhớ clip nào là người nói, clip nào là cảnh trám, clip nào hỏng.
+- Đọc `loi.txt`: lời nói có mốc giây theo từng nhóm (và danh sách các cảnh nếu một file có nhiều cảnh bên trong).
+- Xem hết các `luoi_*.jpg`: clip một cảnh là một ô bốn khung (`c01…`); clip quay liền nhiều cảnh (cắt cứng hoặc lia máy nhanh) được tách thành **ô riêng cho từng cảnh** với nhãn gọi được ngay dạng `c01@12.40` kèm độ dài. Ghi nhớ cảnh nào là người nói, cảnh nào là cảnh trám đẹp, cảnh nào rung/nhoè/hỏng để bỏ.
 - Lời bóc sai nhiều thì quét lại với `--bo-nghe medium`.
 
 ## 2. Chọn lời rồi viết kế hoạch
@@ -41,13 +41,18 @@ Viết `ke_hoach.json` vào thư mục phiên:
 - `canh_tram.tai`: mốc giây **trong nhóm** lúc lời đó vang lên. `c07@12` là clip c07 từ giây 12. `ct…` là cảnh trong kho.
 - `hinh`: đoạn không lời, cho nhạc hoặc tiếng hiện trường chạy.
 - `tam`: `[x, y]` từ `0` đến `1` trên hình gốc sau khi đã xoay đúng chiều, tuỳ chọn cho mỗi `hinh` và mỗi mục `canh_tram` để đặt tâm vùng cắt. Cảnh không có mặt thì nhìn khung hình, ghi tâm hành động chính; cảnh có mặt mà hành động mới là chính (tay đang làm) cũng ghi; không chắc thì bỏ trống.
-- `nhac`: `focus`, `chill`, `epic`, `vui`, đường dẫn file nhạc của họ, hoặc `khong`.
+- `nhac`: chọn bài hợp không khí bằng `{{K5}} nhac "<mô tả không khí>"` (in 8 bài gồm mã, tên, nhịp BPM, độ dài) rồi điền **mã bài** vào `"nhac"` (link chết máy tự sang bài kế); hoặc ghi tên không khí (`focus`, `chill`, `epic`, `vui`), đường dẫn file nhạc của họ, hoặc `khong`.
 - `sac`: `tu_nhien`, `am`, `lanh`, `dam`, `den_trang`.
 - `sua_chu`: soát chính tả phụ đề, nhất là tên riêng và từ nghề. Chỉ sửa chữ nghe sai, không đổi lời.
 - `tieu_de` (mở đầu): câu móc 4 đến 9 chữ, nói đúng điều người xem được, không giật tít sai. Thẻ trượt vào ở giây đầu, hiện `tieu_de_giay` giây (mặc định 3.2) rồi mờ đi. Viết đủ dấu tiếng Việt.
 - `ket_thuc` (thẻ cuối): **luôn có**, một câu kêu gọi ngắn theo cách xưng hô trong hồ sơ, ví dụ "Theo dõi để xem phần 2", "Nhắn tin để đặt lịch". Hiện ở `ket_thuc_giay` giây cuối (mặc định 2.6). Video dưới 10 giây thì bỏ.
 - Sau khi dựng: soi ảnh lưới xem chữ có đủ dấu, không vỡ, không đè mặt. Dấu hỏng là lỗi phải sửa trước khi đưa.
 - `phu_de`: false nếu không cần chữ. `nghi_toi_da`: giây nghỉ tối đa giữa hai câu, mặc định 0.6.
+
+**Dựng từ một file one shot (nhiều cảnh quay liền trong 1 file):**
+- **Chọn cảnh & bỏ cảnh hỏng:** đọc các ô `c01@0.00`, `c01@12.40…` trên `luoi_*.jpg` và mốc `canh` trong `quet.json`. Cảnh nào nói vấp, hướng máy xuống đất, nhoè hay thừa thì bỏ hẳn không đưa vào `doan`.
+- **Có lời:** đối chiếu mốc giây trong `loi.txt` với khoảng `[tu, den]` của từng cảnh để chọn các đoạn `{"nhom": "n1", "tu": …, "den": …}`. Sắp lại thứ tự các đoạn để mở bằng cảnh/câu đắt nhất (ví dụ đưa cảnh kết quả lên đầu rồi mới kể các bước); dùng các cảnh không lời đẹp khác trong chính file đó làm `canh_tram` (`{"id": "c01@35.20", "tai": …, "dai": 2.5}`).
+- **Không lời:** xếp các cảnh đẹp theo thứ tự muốn kể vào `doan` dạng `{"hinh": "c01@12.40", "dai": 2.5}` (gọi theo mã cảnh `c01@…`, máy tự giới hạn không chạy lấn sang cảnh kế), hoặc chạy nhanh `{{K5}} theo-nhac "<file>" --ten "<tên>" --mood vui` để máy tự nhặt nhiều cảnh trong file cắt theo phách nhạc.
 
 **Cảnh trám:** ba giây đầu để thấy mặt người nói, trừ khi cảnh trám mạnh hơn hẳn. Sau đó cứ 6 đến 12 giây một cảnh, dài 2 đến 4 giây, hình phải nói đúng điều đang nói. Tìm trong clip vừa quay trước, rồi `{{K5}} tim "<câu>" --chieu dọc`. Không có cảnh hợp thì để mặt người nói, không đắp cho có. Tránh cảnh "CÓ CHỮ".
 
@@ -56,6 +61,9 @@ Viết `ke_hoach.json` vào thư mục phiên:
 {{K5}} dung "<ke_hoach.json>"
 ```
 Xem ảnh lưới `.xem.jpg` máy in ra: mặt có bị cắt, hành động có ở giữa không, chữ có đè mặt, cảnh trám có đúng ý, màu có lệch không. Dòng KIỂM MÁY phải ĐẠT. Sai thì sửa kế hoạch, dựng lại, rồi mới đưa cho họ. Xong thì `{{K5}} mo "<video>"`.
+
+**Sửa 1 chỗ thì ưu tiên đừng dựng lại cả bài:** sửa đúng khúc sai trong `ke_hoach.json` rồi chạy `{{K5}} dung` lại. Nếu bộ dựng có cache theo khúc, nó chỉ dựng khúc đổi và ghép lại các khúc cũ (log in dòng `[CACHE]` cho biết dùng lại bao nhiêu khúc); không có dòng `[CACHE]` nghĩa là đang dựng lại cả bài, nên chỉ sửa đúng chỗ và giữ nguyên tên file, thư mục phiên để không mất phần đã dựng.
+
 
 Không có lời nói (toàn cảnh đẹp): viết `doan` gồm các `hinh` 1,5 đến 3 giây, hoặc chạy nhanh `{{K5}} theo-nhac "<thư mục>" --ten "<tên>" --mood vui`.
 

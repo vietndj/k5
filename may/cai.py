@@ -114,7 +114,7 @@ def kiem_tra():
     def tai():
         import yt_dlp; return f"yt-dlp {yt_dlp.version.__version__}"
     def chu():
-        import nen; nen.font(40); import scipy, yaml
+        import nen; nen.font(40); nen.font(40, False); import scipy, yaml
     def thu_muc():
         import nen; return str(nen.lam_viec())
     def kn():
@@ -127,7 +127,7 @@ def kiem_tra():
 def cap_nhat():
     u = "https://raw.githubusercontent.com/vietndj/k5/main/cai."
     l = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", f"irm {u}ps1 | iex"] if WIN else ["bash", "-c", f"set -o pipefail; curl -fsSL {u}sh | bash"]
-    return subprocess.run(l).returncode
+    return subprocess.run(l, env={**os.environ, "K5_CAP_NHAT": "1"}).returncode
 
 
 def go_bo():
@@ -140,13 +140,28 @@ def go_bo():
     return 0
 
 
+def _can_mo_ket_noi() -> bool:
+    if any(os.environ.get(k, "").strip().lower() not in ("", "0", "false") for k in ("CI", "GITHUB_ACTIONS", "TF_BUILD")):
+        return False
+    import json
+    try: cfg = json.loads((K5 / "config.json").read_text(encoding="utf-8-sig"))
+    except Exception: cfg = {}
+    da_noi = bool((cfg.get("bot_token") and cfg.get("owner_chat_id")) or os.environ.get("K5_BOT_TOKEN"))
+    if da_noi: return False
+    if os.environ.get("K5_CAP_NHAT") == "1" and (K5 / "config.json").is_file(): return False
+    return True
+
+
 def main():
+    mo_kn = _can_mo_ket_noi()
     dll_windows(); print("  Đặt công cụ video...", flush=True); dat_ffmpeg(); lenh_tat(); ky_nang()
     if WIN: r = subprocess.run([sys.executable, str(Path(__file__).with_name("k5.py")), "kiem-tra"]).returncode   # tiến trình mới để nhận DLL
     else: r = kiem_tra()
     if r: return r
-    print(f"\nCÀI XONG. Lệnh K5: {(K5 / 'k5').as_posix()}\n"
-          f"VIỆC TIẾP THEO CHO CLAUDE: đọc {(SKILL / 'k5-bat-dau' / 'SKILL.md').as_posix()} rồi làm theo ngay trong cuộc trò chuyện này, không cần mở lại app.")
+    k5_sh = (K5 / "k5").as_posix(); bd_md = (SKILL / "k5-bat-dau" / "SKILL.md").as_posix()
+    tiep = (f'chạy "{k5_sh}" ket-noi ở nền ngay, rồi đọc {bd_md} và làm theo ngay trong cuộc trò chuyện này, không cần mở lại app.'
+            if mo_kn else f"đọc {bd_md} rồi làm theo ngay trong cuộc trò chuyện này, không cần mở lại app.")
+    print(f"\nCÀI XONG. Lệnh K5: {k5_sh}\nVIỆC TIẾP THEO CHO CLAUDE: {tiep}")
     return 0
 
 

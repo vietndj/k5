@@ -61,7 +61,7 @@ def telegram(day_du=False):
             return h + (f'<p class="can">Mã đúng rồi. Bước cuối: mở bot <b>@{html.escape(kq["bot"])}</b> và bấm <b>Start</b> (hoặc gửi một chữ bất kỳ).</p>'
                         f'<div class="qr">{_qr(u, "Quét bằng điện thoại")}</div><p><a class="nut" href="{u}" target="_blank">Mở bot của tôi</a></p>'
                         '<p id="cho"><small>Đang chờ bạn bấm Start… trang tự chuyển khi xong.</small></p>'
-                        f'<script>setInterval(()=>fetch("/{khoa}/cho").then(r=>r.json()).then(d=>{{if(d.ok)location.href="/{khoa}#tg"}}),2500)</script></section>')
+                        f'<script>let _x=0;setInterval(()=>{{if(_x)return;fetch("/{khoa}/cho").then(r=>r.json()).then(d=>{{if(d.ok){{_x=1;location.reload()}}}})}},2000)</script></section>')
         return h + ('<ol class="buoc">'
                     f'<li><b>Cài Telegram trên điện thoại</b> (có rồi thì bỏ qua). Quét mã bằng camera điện thoại, máy tự mở đúng chợ ứng dụng.'
                     f'<div class="qr">{_qr(TAI_TG, "Tải Telegram")}</div><a class="nut phu2" href="{TAI_TG_IOS}" target="_blank">iPhone</a>'
@@ -116,33 +116,36 @@ def telegram(day_du=False):
         def log_message(self, *a): pass
         def tra(self, t, ma=200, loai="text/html; charset=utf-8"):
             b = t if isinstance(t, bytes) else trang(t); self.send_response(ma); self.send_header("Content-Type", loai); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        def chuyen(self, dich):
+            self.send_response(303); self.send_header("Location", dich); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", "0"); self.end_headers()
         def do_GET(self):
-            if self.path == f"/{khoa}/cho":
+            duong = urllib.parse.urlsplit(self.path).path
+            if duong == f"/{khoa}/cho":
                 ok = False
                 if kq["tk"]:
                     c = nhan_chat(kq["tk"])
                     if c: luu(kq["tk"], c); ok = True
                 else: ok = bool(kq.get("xong_bot"))
                 return self.tra(_j.dumps({"ok": ok}).encode(), loai="application/json")
-            if self.path != f"/{khoa}": return self.tra("Không có trang này.", 404)
+            if duong != f"/{khoa}": return self.tra("Không có trang này.", 404)
             self.tra(toan_trang())
         def do_POST(self):
+            duong = urllib.parse.urlsplit(self.path).path
             n = min(4096, int(self.headers.get("Content-Length", 0))); than = self.rfile.read(n).decode()
-            if self.path == f"/{khoa}/dong":
+            if duong == f"/{khoa}/dong":
                 xong.set(); return self.tra("<section class=the><h1>Xong rồi</h1><p>Đóng tab này và quay lại Claude.</p></section>")
-            if self.path == f"/{khoa}/thu":
+            if duong == f"/{khoa}/thu":
                 tk, chat = tg_api.resolve_bot_credentials()
                 if tk and chat: tg_api.tg_send_text(tk, chat, "Tin thử từ K5: nối vẫn chạy tốt.")
-                return self.tra(toan_trang())
-            if self.path != f"/{khoa}": return self.tra("Không có trang này.", 404)
+                return self.chuyen(f"/{khoa}#tg")
+            if duong != f"/{khoa}": return self.tra("Không có trang này.", 404)
             t = urllib.parse.parse_qs(than).get("t", [""])[0].strip(); kq["loi"] = ""
             me = tg_api.tg_call(t, "getMe")
-            if not me.get("ok"): kq["loi"] = "Mã chưa đúng. Chép lại nguyên dòng mã BotFather gửi (dạng 123456:ABC…)."; return self.do_GET()
+            if not me.get("ok"): kq["loi"] = "Mã chưa đúng. Chép lại nguyên dòng mã BotFather gửi (dạng 123456:ABC…)."; return self.chuyen(f"/{khoa}#tg")
             kq["bot"] = me["result"].get("username", "")
             c = nhan_chat(t)
-            if c: luu(t, c); return self.tra(f'<section class="the"><h1>Đã nối xong @{html.escape(kq["bot"])}</h1><p>Mở Telegram trên điện thoại, bạn sẽ thấy tin “Đã nối xong K5”. '
-                                             + ('Kéo xuống dưới để nối thêm Drive, GitHub, hoặc đóng trang.</p></section>' + the_khac() if day_du else 'Đóng trang này và quay lại Claude.</p></section>'))
-            kq["tk"] = t; self.do_GET()
+            if c: luu(t, c); return self.chuyen(f"/{khoa}#tg")
+            kq["tk"] = t; return self.chuyen(f"/{khoa}#tg")
 
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start()
     u = f"http://127.0.0.1:{s.server_port}/{khoa}"; print("Trang kết nối đang mở trên trình duyệt máy này:", u, flush=True); webbrowser.open(u)

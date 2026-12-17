@@ -57,6 +57,9 @@ def quet(nguon, ten=None, bo_nghe=None, khong_loi=False):
         clip.append(dict(id=f"c{len(clip) + 1:02d}", may_quay=_may_quay(f, t), **t))
     hong = [f.name for f, t in zip(tep, tts) if not t]
     if hong: print("Bỏ qua file không đọc được:", ", ".join(hong))
+    print("Dò các cảnh bên trong từng file...", flush=True)
+    with ThreadPoolExecutor(3) as e:
+        for c, cs in zip(clip, e.map(lambda c: kho.tach_canh(c["file"], c, c["id"]), clip)): c["canh"] = cs
 
     def am(c):
         if not c["tieng"]: return None
@@ -117,19 +120,32 @@ def quet(nguon, ten=None, bo_nghe=None, khong_loi=False):
                 n["chu"] += [[c, round(a + s, 2), round(b + s, 2)] for c, a, b in nen.doc(p, [])]
         n["chu"].sort(key=lambda c: c[1]); n["tieng"].sort(key=lambda c: c["tu"])
         dong.append(f"\n=== {n['id']} · dài {n['dai'] / 60:.1f} phút · " + ("KHỚP " + str(len(n['clip'])) + " máy: " if len(n["clip"]) > 1 else "1 máy: ")
-                    + ", ".join(f"{k} ({theo[k]['may_quay']})" for k in n["clip"]))
+                    + ", ".join(f"{k} ({theo[k]['may_quay']}" + (f", {len(theo[k]['canh'])} cảnh" if len(theo[k].get("canh", ())) > 1 else "") + ")" for k in n["clip"]))
+        for k in n["clip"]:
+            if len(theo[k].get("canh", ())) > 1:
+                o_k = n["clip"][k]
+                dong.append("  Cảnh " + k + ": " + ", ".join(f"{sc['id']} [{o_k + sc['tu']:.2f}-{o_k + sc['den']:.2f}s]" for sc in theo[k]["canh"]))
         dong += [f"[{a:.2f}-{b:.2f}] {t}" for t, a, b in _cau(n["chu"])] or ["(không có lời nói)"]
     nen.ghi(ph / "quet.json", dict(ten=ten, luc=datetime.now().isoformat(timespec="seconds"), clip=clip, nhom=ra))
     (ph / "loi.txt").write_text("\n".join(dong).strip(), encoding="utf-8")
     for f in ph.glob("luoi_*.jpg"): f.unlink()
 
-    def o4(c):
+    def o_clip(c):
         cao = int(round(260 * c["h"] / c["w"] / 2)) * 2
+        cs = c.get("canh") or []
+        if len(cs) >= 2:
+            ra_o = []
+            for sc in cs:
+                d_sc = max(0.1, sc["den"] - sc["tu"])
+                ks = [nen.khung(c["file"], sc["tu"] + d_sc * p, 260, cao) for p in (.12, .5, .88)]
+                ra_o.append((f"{sc['id']}  {d_sc:.1f}s", ks))
+            return ra_o
         ks = [nen.khung(c["file"], c["dai"] * p, 260, cao) for p in (.06, .35, .65, .93)]
-        return f"{c['id']} {Path(c['file']).name[:26]} {c['dai']:.0f}s", ks
-    with ThreadPoolExecutor(4) as e: o = list(e.map(o4, clip))
+        return [(f"{c['id']} {Path(c['file']).name[:26]} {c['dai']:.0f}s", ks)]
+    with ThreadPoolExecutor(4) as e: o = [x for ds_o in e.map(o_clip, clip) for x in ds_o]
     luoi = [nen.luoi_anh(o[i:i + 12], ph / f"luoi_{i // 12 + 1:02d}.jpg", 3, 520) for i in range(0, len(o), 12)]
-    print(f"\nPHIÊN: {ph}\n{len(clip)} clip, {sum(c['dai'] for c in clip) / 60:.1f} phút, {len({c['may_quay'] for c in clip})} loại máy quay.")
+    so_canh = sum(len(c.get("canh") or [1]) for c in clip)
+    print(f"\nPHIÊN: {ph}\n{len(clip)} clip ({so_canh} cảnh), {sum(c['dai'] for c in clip) / 60:.1f} phút, {len({c['may_quay'] for c in clip})} loại máy quay.")
     for n in ra:
         tu = len(n["chu"]); print(f"  {n['id']}: {n['dai']:.0f}s, {len(n['clip'])} máy ({', '.join(n['clip'])}), {tu} chữ")
     le = [n for n in ra if len(n["clip"]) == 1]
@@ -213,17 +229,29 @@ def dung(kh_file, nhap=False):
             return _canh_kho(sokho[ma]), float(g or 0), True
         raise SystemExit(f"Không có clip hay cảnh trám mã '{ma}'.")
 
+    def _tran_canh(c, g, theo_canh=False):
+        cs = c.get("canh") or []
+        if theo_canh and len(cs) > 1:
+            for sc in cs:
+                if sc["tu"] - .06 <= g < sc["den"] - .06: return min(c["dai"], sc["den"]) - .04
+        return c["dai"] - .05
+
     for so_d, d in enumerate(kh["doan"]):
         dau_doan = vt
         tam_d = _kiem_tam(d["tam"], f"Đoạn {so_d + 1}") if "tam" in d else None
         if d.get("hinh"):
-            c, g, _ = nguon(d["hinh"]); g = float(d.get("tu", g)); dai = min(float(d.get("dai") or float(d.get("den", g + 4)) - g), c["dai"] - g - .05)
+            ma_h = str(d["hinh"]); c, g, _ = nguon(ma_h); g = float(d.get("tu", g))
+            tran = _tran_canh(c, g, "@" in ma_h or (len(c.get("canh") or ()) > 1 and "den" not in d))
+            muon_dai = float(d["dai"]) if d.get("dai") else (float(d["den"]) - g if "den" in d else min(4.0, tran - g))
+            dai = min(muon_dai, tran - g)
             if dai < .3: raise SystemExit(f"Đoạn {so_d + 1}: clip {d['hinh']} không đủ dài.")
             n = round(dai * FPS); nen_hinh.append([vt, n, d["hinh"], g, 1.0, tam_d])
             if d.get("giu_tieng"): loi.append((vt, n, c["file"], g, .5))
             vt += n; continue
         if d.get("nhom") not in nhom: raise SystemExit(f"Đoạn {so_d + 1}: không có nhóm '{d.get('nhom')}'.")
         n = nhom[d["nhom"]]; a0, b0 = float(d["tu"]), float(d["den"])
+        dc_clip = {k: [n["clip"][k] + sc["tu"] for sc in theo[k].get("canh", ())[1:]] for k in n["clip"] if k in theo}
+        dc_chung = sorted({x for ds_dc in dc_clip.values() for x in ds_dc})
         chu = [list(c) for c in n["chu"] if c[2] > a0 + .05 and c[1] < b0 - .05]
         # các mạch nói, bỏ chỗ nghỉ dài
         mach = []
@@ -232,14 +260,19 @@ def dung(kh_file, nhap=False):
                 if mach and c[1] - mach[-1][1] <= nghi: mach[-1][1] = c[2]
                 else: mach.append([c[1], c[2]])
             for i, m in enumerate(mach):
-                m[0] = max(m[0] - .12, a0 - .15, 0); m[1] = min(m[1] + .24, b0 + .3, n["dai"])
+                c0, c1 = m[0], m[1]
+                m[0] = max(c0 - .12, a0 - .15, 0); m[1] = min(c1 + .24, b0 + .3, n["dai"])
+                for dc in dc_chung:
+                    if m[0] < dc <= c0 + .03: m[0] = dc
+                    if c1 - .03 <= dc < m[1]: m[1] = dc
                 if i and m[0] < mach[i - 1][1]: m[0] = mach[i - 1][1] = (m[0] + mach[i - 1][1]) / 2
         else: mach = [[a0, min(b0, n["dai"])]]
         anh_xa = []   # (giây gốc đầu, giây gốc cuối, khung ra)
         goc_hien, tu_luc, kieu = None, 0, 0
         for m in mach:
-            # chia mạch dài tại ranh giới chữ để đổi góc
-            moc = [m[0]]; hi = [c[1] for c in chu if m[0] + 1.5 < c[1] < m[1] - 1.5]
+            # chia mạch dài tại ranh giới chữ để đổi góc, tránh rơi sát điểm chuyển cảnh (<0.4s)
+            moc = [m[0]]
+            hi = [c[1] for c in chu if m[0] + 1.5 < c[1] < m[1] - 1.5 and all(abs(c[1] - dc) >= .45 for dc in dc_chung)]
             while m[1] - moc[-1] > nhip * 1.5 and (u := [h for h in hi if h > moc[-1] + nhip * .6]): moc.append(min(u, key=lambda h: abs(h - moc[-1] - nhip)))
             moc.append(m[1])
             for s, t in zip(moc, moc[1:]):
@@ -250,12 +283,14 @@ def dung(kh_file, nhap=False):
                 if not co: continue
                 muon = d.get("goc", "auto"); muon = [muon] if isinstance(muon, str) else muon
                 dung_goc = [k for k in muon if k in co] or [k for k in co if k not in kh.get("bo_goc", [])] or co
+                sat_dc = lambda k: any(abs(s - dc) < .45 or abs(t - dc) < .45 for dc in dc_clip.get(k, ()))
                 if goc_hien not in dung_goc or (vt - tu_luc) / FPS >= nhip * .75:
                     moi = sorted(dung_goc, key=lambda k: (xoay.get(k, 0) / uu_tien(k, theo, n, tam, s), k))
                     cu = goc_hien; goc_hien = next((k for k in moi if k != cu), moi[0])
-                    kieu = (kieu + 1) % 2 if goc_hien == cu else 0; tu_luc = vt
+                    if goc_hien != cu: kieu = 0; tu_luc = vt
+                    elif not sat_dc(goc_hien): kieu = (kieu + 1) % 2; tu_luc = vt
                 elif vt > tu_luc and s != moc[0]: pass
-                elif vt > tu_luc: kieu = 1 - kieu   # cắt nghỉ trên cùng góc: nhích cỡ hình để không giật
+                elif vt > tu_luc and not sat_dc(goc_hien): kieu = 1 - kieu   # cắt nghỉ trên cùng góc: nhích cỡ hình để không giật
                 xoay[goc_hien] = xoay.get(goc_hien, 0) + f
                 nen_hinh.append([vt, f, goc_hien, s - n["clip"][goc_hien], 1.12 if kieu else 1.0, None])
                 for g in n["tieng"]:
@@ -271,10 +306,12 @@ def dung(kh_file, nhap=False):
         chu_ra += [[c, ra_luc(a) / FPS, min(vt, ra_luc(b)) / FPS, so_d] for c, a, b in _sua(chu, kh.get("sua_chu"))]
         for so_t, t in enumerate(d.get("canh_tram", [])):
             tam_t = _kiem_tam(t["tam"], f"Đoạn {so_d + 1} canh_tram #{so_t + 1}") if "tam" in t else None
-            c, g, _ = nguon(t["id"]); bd = ra_luc(float(t.get("tai", a0))); n2 = round(min(float(t.get("dai", 3)), c["dai"] - g - .05) * FPS)
+            ma_t = str(t["id"]); c, g, _ = nguon(ma_t); bd = ra_luc(float(t.get("tai", a0)))
+            tran_t = _tran_canh(c, g, "@" in ma_t)
+            n2 = round(min(float(t.get("dai", 3)), tran_t - g) * FPS)
             n2 = min(n2, vt - bd)
-            if 0 < vt - bd - n2 < 15 and (vt - bd) / FPS < c["dai"] - g: n2 = vt - bd
-            if n2 >= 12: tram.append([bd, n2, t["id"], g, 1.0, tam_t])
+            if 0 < vt - bd - n2 < 15 and (vt - bd) / FPS < tran_t - g: n2 = vt - bd
+            if n2 >= 12: tram.append([bd, n2, ma_t, g, 1.0, tam_t])
     tong = vt
     # đè cảnh trám lên hình nền
     hinh = nen_hinh
@@ -286,12 +323,12 @@ def dung(kh_file, nhap=False):
             if x > a: moi.append([a, x - a, *h[2:]])
             if y < b: moi.append([y, b - y, h[2], h[3] + (y - a) / FPS, *h[4:]])
         hinh = sorted(moi + [t], key=lambda z: z[:5])
-    # lát quá ngắn (<0.4s) thì cho cảnh trước kéo dài ra
+    # lát quá ngắn (<0.4s) thì cho cảnh trước kéo dài ra (không kéo lấn sang cảnh kế trong file nhiều cảnh)
     gon = []
     for h in hinh:
         if gon and h[1] < 12:
-            c, g, _ = nguon(gon[-1][2])
-            if gon[-1][3] + (gon[-1][1] + h[1]) / FPS < c["dai"]: gon[-1][1] += h[1]; continue
+            c, _, _ = nguon(gon[-1][2]); tran_g = _tran_canh(c, gon[-1][3], "@" in str(gon[-1][2]) or len(c.get("canh") or ()) > 1)
+            if gon[-1][3] + (gon[-1][1] + h[1]) / FPS < tran_g: gon[-1][1] += h[1]; continue
         gon.append(list(h))
     hinh = gon
     print(f"{ten}: {tong / FPS:.1f} giây, {len(hinh)} cảnh, {len(tram)} cảnh trám", flush=True)
@@ -429,21 +466,52 @@ def phach(f):
 
 
 def theo_nhac(nguon, ten, mood="vui", khung="9:16", dai=25):
-    """Dựng không lời: mỗi clip lấy các đoạn nét nhất, nhát cắt rơi đúng phách nhạc."""
+    """Dựng không lời: mỗi clip (hoặc mỗi cảnh trong một file nhiều cảnh) lấy các đoạn nét nhất, nhát cắt rơi đúng phách nhạc."""
     tep = [(f, t) for f in nen.tim_video(nguon) if (t := nen.xem(f)) and t["dai"] > 1.2]
     if not tep: raise SystemExit("Không thấy video nào trong chỗ vừa đưa.")
     tep.sort(key=lambda x: x[1]["luc"]); nhac, tn = lay_nhac(mood, dai, ten); o, p = phach(nhac) if nhac else (0.0, .5)
     b = max(1, round(1.7 / p)) * p; can = max(3, round(dai / b)); moi = math.ceil(can / len(tep)) + 1
     print(f"{len(tep)} clip, nhạc {tn or 'không có'}, {60 / p:.0f} phách/phút, mỗi cảnh {b:.2f} giây", flush=True)
-    with ThreadPoolExecutor(2) as e: ds = list(e.map(lambda x: kho.chon_doan(str(x[0]), x[1], moi, b + .15), tep))
-    chon = [(i, d[0]) for i, l in enumerate(ds) for d in l[:math.ceil(can / len(tep))]] if len(tep) <= can else [(i, l[0][0]) for i, l in enumerate(ds) if l][::max(1, len(tep) // can)]
-    chon = sorted(chon)[:can]
+
+    def _lay_tu_file(idx_ft):
+        idx, (f, t) = idx_ft; ma = f"c{idx + 1:02d}"
+        cs = kho.tach_canh(str(f), t, ma)
+        if len(cs) >= 2:
+            hop = [sc for sc in cs if sc["den"] - sc["tu"] >= max(.65, min(b * .55, 1.2))]
+            if len(hop) >= 2:
+                # Ưu tiên mỗi cảnh 1 đoạn trước, nếu còn thiếu mới lấy đoạn thứ 2 trên cảnh dài
+                vong1 = [(sc["tu"] + min(.12, max(0.0, (sc["den"] - sc["tu"] - b) * .2)), sc["id"], min(b, sc["den"] - sc["tu"] - .05), sc["net"]) for sc in hop]
+                vong2 = []
+                for sc in hop:
+                    du = sc["den"] - sc["tu"]
+                    if du >= 2 * b + .4:
+                        vong2.append((sc["tu"] + b + .2, ma, b, sc["net"]))
+                # Giữ thứ tự ưu tiên độ nét nếu cảnh nhiều hơn cần, rồi sắp theo thời gian
+                uu = sorted(vong1, key=lambda z: -z[3])[:moi]
+                if len(uu) < moi and vong2: uu += sorted(vong2, key=lambda z: -z[3])[:moi - len(uu)]
+                return cs, [(idx, g, m_h, d_h) for g, m_h, d_h, _ in sorted(uu, key=lambda z: z[0])]
+        ds_d = kho.chon_doan(str(f), t, moi, b + .15)
+        return cs, [(idx, d[0], ma, b) for d in ds_d]
+
+    with ThreadPoolExecutor(2) as e: ket = list(e.map(_lay_tu_file, enumerate(tep)))
+    canhs_all = [cs for cs, _ in ket]; ds = [l for _, l in ket]
+    if len(tep) <= can:
+        chon = [d for l in ds for d in l[:math.ceil(can / len(tep))]]
+    else:
+        chon = [l[0] for l in ds if l][::max(1, len(tep) // can)]
+    chon = sorted(chon, key=lambda z: (z[0], z[1]))[:can]
     if len(chon) < 2: raise SystemExit("Footage chưa đủ đoạn nét để dựng theo nhạc. Thêm clip hoặc dùng lệnh quet rồi dung.")
-    q = dict(ten=ten, clip=[dict(id=f"c{i + 1:02d}", may_quay="", **t) for i, (_, t) in enumerate(tep)], nhom=[])
+    q = dict(ten=ten, clip=[dict(id=f"c{i + 1:02d}", may_quay="", canh=canhs_all[i], **t) for i, (_, t) in enumerate(tep)], nhom=[])
     ph = nen.lam_viec() / "Phien" / nen.ten_file(ten); ph.mkdir(parents=True, exist_ok=True); nen.ghi(ph / "quet.json", q)
-    moc = [round(i * b * FPS) for i in range(len(chon) + 1)]
-    kh = dict(ten=ten, phien=str(ph), khung=khung, nhac=str(nhac) if nhac else "khong", ten_nhac=tn, nhac_tu=round(o, 3), phu_de=False,
-              doan=[dict(hinh=f"c{i + 1:02d}", tu=round(g, 2), dai=(y - x) / FPS) for (i, g), x, y in zip(chon, moc, moc[1:])])
+    doan = []
+    tich = 0.0
+    for _, g, m_h, d_h in chon:
+        buoc = max(1, round(min(b, d_h) / p)) * p
+        if buoc > d_h: buoc = d_h
+        x = round(tich * FPS); y = round((tich + buoc) * FPS)
+        if y - x >= round(.4 * FPS):
+            doan.append(dict(hinh=m_h, tu=round(g, 2), dai=(y - x) / FPS)); tich += (y - x) / FPS
+    kh = dict(ten=ten, phien=str(ph), khung=khung, nhac=str(nhac) if nhac else "khong", ten_nhac=tn, nhac_tu=round(o, 3), phu_de=False, doan=doan)
     return dung(kh)
 
 

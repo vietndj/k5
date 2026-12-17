@@ -16,7 +16,9 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -330,21 +332,100 @@ def _fallback_offline_music(mood: str = "") -> Dict[str, Any]:
     }
 
 
+def _khong_dau(s: str) -> str:
+    s = unicodedata.normalize("NFD", str(s or "").lower().replace("đ", "d"))
+    return re.sub(r"[^a-z0-9]+", " ", "".join(c for c in s if not unicodedata.combining(c))).strip()
+
+
+_TU_KHOA_MOOD: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ("chill", ("nhe", "em", "am", "thu gian", "ca phe", "tra", "spa", "chill", "sang", "doi thuong", "nang som", "mua", "hoai niem")),
+    ("focus", ("chuyen gia", "tap trung", "phan tich", "kien thuc", "ro loi", "diem tinh", "noi chuyen", "chia se", "logic", "tai chinh", "y khoa")),
+    ("energetic", ("vui", "soi dong", "nhanh", "nang luong", "the thao", "boc", "hao hung", "tre trung", "ban le", "thoi trang")),
+    ("tension", ("kich tinh", "cang", "gap", "mo dau", "hook", "dau tri", "hoi hop", "nhanh manh", "dem nguoc")),
+    ("ket", ("ket", "cam xuc", "cao trao", "truyen lua", "sau lang", "buon", "vuot kho", "outro")),
+)
+
+
+def _doan_mood_tu_mo_ta(mo_ta: str) -> str:
+    raw = (mo_ta or "").strip().lower()
+    if raw in MOOD_RULES:
+        return raw
+    if raw in MOOD_ALIASES:
+        return MOOD_ALIASES[raw]
+    kd = f" {_khong_dau(mo_ta)} "
+    best_m, best_c = "focus", 0
+    for m, kws in _TU_KHOA_MOOD:
+        c = sum(1 for kw in kws if f" {kw} " in kd)
+        if c > best_c:
+            best_m, best_c = m, c
+    return best_m
+
+
+def tim_nhac(mo_ta: str = "", n: int = 8) -> List[Dict[str, Any]]:
+    """Tìm n bài nhạc hợp mô tả không khí (trả danh sách track từ danh mục chỉ đọc)."""
+    tracks = list(load_music_catalog().get("tracks") or [])
+    if not tracks:
+        return []
+    q_kd = _khong_dau(mo_ta)
+    q_words = [w for w in q_kd.split() if len(w) > 1]
+    q_pairs = set(zip(q_words, q_words[1:]))
+    norm_mood = _doan_mood_tu_mo_ta(mo_ta)
+    recent = set(read_recent_music_ids(RECENT_HISTORY_WINDOW))
+    scored: List[Tuple[float, str, Dict[str, Any]]] = []
+    for t in tracks:
+        tid = str(t.get("id") or "")
+        base, _ = _score_music_track(t, norm_mood, "", 15.0, q_kd or "k5")
+        van_ban = " ".join([
+            str(t.get("title") or ""),
+            str(t.get("category") or ""),
+            str(t.get("mood_vi") or ""),
+            " ".join(str(x) for x in (t.get("tags") or [])),
+        ])
+        t_words = _khong_dau(van_ban).split()
+        t_set = set(t_words)
+        t_pairs = set(zip(t_words, t_words[1:]))
+        khop = sum(5.5 for w in set(q_words) if w in t_set) + 9.0 * len(q_pairs & t_pairs)
+        if tid in recent:
+            khop -= 4.0
+        scored.append((base + khop, tid, t))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    chon: List[Dict[str, Any]] = []
+    da_ten = set()
+    for _, _, t in scored:
+        ten_goc = re.sub(r"\s*#\S+", "", _khong_dau(str(t.get("title") or ""))).strip()
+        if ten_goc and ten_goc in da_ten and len(tracks) > n * 2:
+            continue
+        da_ten.add(ten_goc)
+        chon.append(t)
+        if len(chon) >= n:
+            break
+    return chon
+
+
+def in_goi_y_nhac(mo_ta: str = "", n: int = 8) -> List[Dict[str, Any]]:
+    ds = tim_nhac(mo_ta, n=n)
+    for t in ds:
+        bpm = int(t.get("bpm") or 100)
+        dai = float(t.get("duration_s") or 60.0)
+        print(f"{t.get('id')} | {t.get('title')} | {bpm} BPM | {dai:.0f}s")
+    return ds
+
+
 def select_and_fetch_music(
     mood: str = "focus",
     category: str = "",
     min_duration_s: float = 15.0,
     seed_key: str = "",
-    max_attempts: int = 4,
+    max_attempts: int = 5,
 ) -> Dict[str, Any]:
     """
-    Chọn bài nhạc phù hợp từ kho chỉ đọc, loại trừ 15 bài gần nhất trong music_history.jsonl,
-    tải về cache `$HOME/.k5_studio/cache/music/<id>.mp3`, kiểm tra > 20KB.
-    Chỉ fallback về `assets/bgm_offline/` khi mất mạng hoàn toàn và cache cũng không có bài nào.
+    Chọn bài nhạc phù hợp từ kho chỉ đọc (nhận được cả tên không khí, mô tả tự nhiên hoặc mã bài),
+    tải về cache `$HOME/.k5_studio/cache/music/<id>.mp3`, kiểm tra > 20KB. Link chết tự sang bài kế.
     """
-    raw_mood = (mood or "").strip().lower()
-    if raw_mood and os.path.isfile(raw_mood):
-        p = Path(mood).expanduser().resolve()
+    raw_s = (mood or "").strip()
+    raw_mood = raw_s.lower()
+    if raw_s and os.path.isfile(raw_s):
+        p = Path(raw_s).expanduser().resolve()
         return {
             "music_id": f"local_{p.stem}",
             "music_title": p.stem,
@@ -356,23 +437,43 @@ def select_and_fetch_music(
             "cache_hit": True,
         }
 
-    norm_mood = MOOD_ALIASES.get(raw_mood, raw_mood or "focus")
     cat_data = load_music_catalog()
     tracks: List[Dict[str, Any]] = list(cat_data.get("tracks") or [])
     if not tracks:
-        return _fallback_offline_music(norm_mood)
+        return _fallback_offline_music(raw_mood)
+
+    # Kiểm tra xem mood/category có phải là mã bài cụ thể không
+    ma_chon = next((t for t in tracks if str(t.get("id")) == raw_s or (category and str(t.get("id")) == category.strip())), None)
+    if ma_chon is None and len(raw_s) >= 8 and " " not in raw_s:
+        khop_tien_to = [t for t in tracks if str(t.get("id", "")).lower().startswith(raw_mood)]
+        if len(khop_tien_to) == 1:
+            ma_chon = khop_tien_to[0]
+
+    if ma_chon is not None:
+        norm_mood = _doan_mood_tu_mo_ta(" ".join([str(ma_chon.get("category") or ""), *map(str, ma_chon.get("tags") or [])]))
+        category = category or str(ma_chon.get("category") or "")
+    else:
+        norm_mood = MOOD_ALIASES.get(raw_mood, raw_mood if raw_mood in MOOD_RULES else _doan_mood_tu_mo_ta(raw_s))
 
     recent_ids = set(read_recent_music_ids(RECENT_HISTORY_WINDOW))
-    fresh_pool = [t for t in tracks if str(t.get("id")) not in recent_ids]
-    if not fresh_pool:
-        fresh_pool = tracks
+    fresh_pool = [t for t in tracks if str(t.get("id")) not in recent_ids] or tracks
 
     salt = seed_key or f"{int(time.time() // 3)}-{os.getpid()}-{len(recent_ids)}"
+    if ma_chon is None and " " in raw_s:
+        uu_tien_tim = {str(t["id"]): (20.0 - idx) for idx, t in enumerate(tim_nhac(raw_s, n=16))}
+    else:
+        uu_tien_tim = {}
     ranked = sorted(
         fresh_pool,
-        key=lambda t: _score_music_track(t, norm_mood, category, min_duration_s, salt),
+        key=lambda t: (
+            _score_music_track(t, norm_mood, category, min_duration_s, salt)[0] + uu_tien_tim.get(str(t.get("id")), 0.0),
+            str(t.get("id") or ""),
+        ),
         reverse=True,
     )
+    if ma_chon is not None:
+        ranked = [ma_chon] + [t for t in ranked if str(t.get("id")) != str(ma_chon.get("id"))]
+        max_attempts = max(max_attempts, 6)
 
     cache_dir = _music_cache_dir()
     errors: List[str] = []

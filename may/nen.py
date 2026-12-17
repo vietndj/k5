@@ -233,7 +233,13 @@ RA_MAU = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=col
 
 def font(co, dam=True):
     from PIL import ImageFont
-    return ImageFont.truetype(str(GOI / "may" / "edit" / "assets" / "fonts" / "Montserrat-Bold.ttf"), co)
+    thu = GOI / "may" / "edit" / "assets" / "fonts"
+    ds = ("FDOverusedGrotesk-Bold.otf", "FDOverusedGrotesk-Medium.otf", "Montserrat-Bold.ttf") if dam else (
+        "FDOverusedGrotesk-Medium.otf", "FDOverusedGrotesk-Bold.otf", "Montserrat-Bold.ttf")
+    for t in ds:
+        p = thu / t
+        if p.is_file(): return ImageFont.truetype(str(p), co)
+    return ImageFont.load_default()
 
 
 def luoi_anh(o, ra, cot=3, rong=300):

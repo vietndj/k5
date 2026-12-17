@@ -29,6 +29,7 @@ def main():
     x = c("quet", "đọc footage, khớp các máy, bóc lời"); x.add_argument("nguon", nargs="+"); x.add_argument("--ten"); x.add_argument("--bo-nghe", choices=["base", "small", "medium", "large-v3-turbo"]); x.add_argument("--khong-loi", action="store_true")
     x = c("dung", "dựng theo ke_hoach.json"); x.add_argument("ke_hoach"); x.add_argument("--nhap", action="store_true", help="bản xem nhanh")
     x = c("theo-nhac", "dựng không lời, cắt theo nhạc"); x.add_argument("nguon", nargs="+"); x.add_argument("--ten", default="theo-nhac"); x.add_argument("--mood", default="vui"); x.add_argument("--khung", default="9:16"); x.add_argument("--dai", type=float, default=25, help="giây")
+    x = c("nhac", "gợi ý 8 bài nhạc hợp không khí"); x.add_argument("mo_ta", nargs="*", help="mô tả không khí"); x.add_argument("-n", type=int, default=8)
     x = c("ho-so", "xem hoặc sửa hồ sơ người dùng"); x.add_argument("cap", nargs="*", help="khoá=giá trị")
     x = c("mo", "mở file hoặc thư mục"); x.add_argument("duong", nargs="?")
     x = c("sao-luu", "chép kho và video xong lên Google Drive"); x.add_argument("--video", action="store_true")
@@ -55,6 +56,9 @@ def main():
     if a.l == "dung": import dung; dung.dung(a.ke_hoach, a.nhap); return 0
     if a.l == "theo-nhac":
         import dung; dung.theo_nhac(a.nguon, a.ten, a.mood, a.khung, a.dai); return 0
+    if a.l == "nhac":
+        sys.path.insert(0, str(nen.GOI / "may" / "edit" / "scripts"))
+        import readonly_media_bank as kn; kn.in_goi_y_nhac(" ".join(a.mo_ta), a.n); return 0
     if a.l == "ho-so":
         f = nen.K5 / "profile.json"; d = nen.doc(f)
         for x in a.cap:
