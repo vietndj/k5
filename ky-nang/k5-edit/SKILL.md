@@ -1,6 +1,6 @@
 ---
 name: k5-edit
-description: "Dựng video từ footage thô: một máy hoặc 2-4 máy quay cùng lúc (tự khớp bằng tiếng), tự cắt chỗ nghỉ, đổi góc, đắp cảnh trám, phụ đề, nhạc, chỉnh màu; ra một bản xem ngay rồi gợi ý kiểu khác. Dùng khi người dùng nói: edit video này, dựng video, cắt video, ghép các góc máy, làm video từ thư mục này."
+description: "Dựng video từ footage thô: một máy hoặc 2-4 máy quay cùng lúc (tự khớp bằng tiếng), tự cắt chỗ nghỉ, đổi góc, đắp cảnh trám, phụ đề, nhạc, chỉnh màu; ra một bản xem ngay rồi gợi ý kiểu khác. Dùng khi người dùng nói: edit video này, edit nhanh, dựng video, cắt video, ghép các góc máy, làm video từ thư mục này. Video không lời (toàn cảnh trám) thì chạy `{{K5}} theo-nhac`: máy cắt theo hành động, khớp phách nhạc."
 ---
 # Dựng video
 
@@ -52,7 +52,7 @@ Viết `ke_hoach.json` vào thư mục phiên:
 **Dựng từ một file one shot (nhiều cảnh quay liền trong 1 file):**
 - **Chọn cảnh & bỏ cảnh hỏng:** đọc các ô `c01@0.00`, `c01@12.40…` trên `luoi_*.jpg` và mốc `canh` trong `quet.json`. Cảnh nào nói vấp, hướng máy xuống đất, nhoè hay thừa thì bỏ hẳn không đưa vào `doan`.
 - **Có lời:** đối chiếu mốc giây trong `loi.txt` với khoảng `[tu, den]` của từng cảnh để chọn các đoạn `{"nhom": "n1", "tu": …, "den": …}`. Sắp lại thứ tự các đoạn để mở bằng cảnh/câu đắt nhất (ví dụ đưa cảnh kết quả lên đầu rồi mới kể các bước); dùng các cảnh không lời đẹp khác trong chính file đó làm `canh_tram` (`{"id": "c01@35.20", "tai": …, "dai": 2.5}`).
-- **Không lời:** xếp các cảnh đẹp theo thứ tự muốn kể vào `doan` dạng `{"hinh": "c01@12.40", "dai": 2.5}` (gọi theo mã cảnh `c01@…`, máy tự giới hạn không chạy lấn sang cảnh kế), hoặc chạy nhanh `{{K5}} theo-nhac "<file>" --ten "<tên>" --mood vui` để máy tự nhặt nhiều cảnh trong file cắt theo phách nhạc.
+- **Không lời:** xếp các cảnh đẹp theo thứ tự muốn kể vào `doan` dạng `{"hinh": "c01@12.40", "dai": 2.5}` (gọi theo mã cảnh `c01@…`, máy tự giới hạn không chạy lấn sang cảnh kế), hoặc chạy nhanh `{{K5}} theo-nhac "<file>" --ten "<tên>" --mood vui`. Máy tự chọn trong từng cảnh đoạn có động tác rõ nhất, vào cảnh lúc tay hay vật đang chuyển động (không vào lúc đứng im), nhát cắt rơi đúng phách nhạc.
 
 **Cảnh trám:** ba giây đầu để thấy mặt người nói, trừ khi cảnh trám mạnh hơn hẳn. Sau đó cứ 6 đến 12 giây một cảnh, dài 2 đến 4 giây, hình phải nói đúng điều đang nói. Tìm trong clip vừa quay trước, rồi `{{K5}} tim "<câu>" --chieu dọc`. Không có cảnh hợp thì để mặt người nói, không đắp cho có. Tránh cảnh "CÓ CHỮ".
 
@@ -62,10 +62,12 @@ Viết `ke_hoach.json` vào thư mục phiên:
 ```
 Xem ảnh lưới `.xem.jpg` máy in ra: mặt có bị cắt, hành động có ở giữa không, chữ có đè mặt, cảnh trám có đúng ý, màu có lệch không. Dòng KIỂM MÁY phải ĐẠT. Sai thì sửa kế hoạch, dựng lại, rồi mới đưa cho họ. Xong thì `{{K5}} mo "<video>"`.
 
-**Sửa 1 chỗ thì ưu tiên đừng dựng lại cả bài:** sửa đúng khúc sai trong `ke_hoach.json` rồi chạy `{{K5}} dung` lại. Nếu bộ dựng có cache theo khúc, nó chỉ dựng khúc đổi và ghép lại các khúc cũ (log in dòng `[CACHE]` cho biết dùng lại bao nhiêu khúc); không có dòng `[CACHE]` nghĩa là đang dựng lại cả bài, nên chỉ sửa đúng chỗ và giữ nguyên tên file, thư mục phiên để không mất phần đã dựng.
+**Sửa 1 chỗ:** sửa đúng khúc sai trong `ke_hoach.json` (giữ nguyên `ten`) rồi chạy `{{K5}} dung` lại. Máy luôn giữ cache theo khúc: chỉ dựng khúc đổi, ghép lại các khúc cũ, dòng `[CACHE] dùng lại X/Y khúc` cho biết dùng lại bao nhiêu. Màu đo lần đầu được giữ, nên sửa 1 đoạn không làm đổi màu cả clip. Đổi `ten` là bắt đầu cache mới.
+
+Dựng xong, cạnh video có `<video>.timeline.json` (từng cảnh: file gốc, giây, ô cắt; tiếng nói; nhạc; phụ đề; tiêu đề) và `<video>.noi.wav` (tiếng nói đã ghép). Máy có CapCut thì tự tạo luôn dự án CapCut để sửa tay (xem `k5-capcut`).
 
 
-Không có lời nói (toàn cảnh đẹp): viết `doan` gồm các `hinh` 1,5 đến 3 giây, hoặc chạy nhanh `{{K5}} theo-nhac "<thư mục>" --ten "<tên>" --mood vui`.
+Không có lời nói (toàn cảnh đẹp): viết `doan` gồm các `hinh` 1,5 đến 3 giây, hoặc "edit nhanh": `{{K5}} theo-nhac "<thư mục hoặc file>" --ten "<tên>" --mood vui` (máy cắt theo hành động trong từng cảnh, khớp phách nhạc).
 
 ## 4. Đưa bản đầu và gợi ý
 Hai câu: video dài bao nhiêu, kể chuyện gì. Nói thật nếu còn chỗ yếu (tiếng ồn, thiếu cảnh). Rồi gợi ý **ba đến năm kiểu khác, rút từ chính footage này**, mỗi kiểu một dòng, nói nó khác bản đầu ở đâu. Ví dụ hướng:

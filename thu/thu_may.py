@@ -22,6 +22,7 @@ else:
     try: (_K5H / "goi").symlink_to(_GOI_GOC, target_is_directory=True)
     except OSError: pass
     os.environ["K5_STUDIO_HOME"] = str(_K5H)
+os.environ["K5_CAPCUT_DIR"] = str(_K5H / "khong_co_capcut")   # không bao giờ ghi vào CapCut thật của máy chạy thử
 _CI = any(os.environ.get(k) for k in ("CI", "GITHUB_ACTIONS", "TF_BUILD"))
 assert _CI or _K5H != (Path.home() / ".k5_studio").resolve(), "K5_STUDIO_HOME phải trỏ vào thư mục tạm khi chạy thử"
 if "K5_LAM_VIEC" not in os.environ:
@@ -121,6 +122,32 @@ else:
     am(T.parent / "t.wav", goc); print("Bộ nghe chạy:", len(nen.boc_loi(T.parent / "t.wav", "base")), "chữ"); (T.parent / "t.wav").unlink()
     n["chu"] = [["Giữ", 4.2, 4.6], ["chữ", 4.6, 5.0], ["hoa", 5.0, 5.4], ["dấu", 5.4, 5.8], ["chồng:", 5.8, 6.3], ["Ữ", 6.3, 6.7], ["Ặ", 6.7, 7.1], ["Ể", 7.1, 7.5], ["Ỗ", 7.5, 8.0]]
     nen.ghi(ph / "quet.json", q)
-ra = dung.dung(dict(ten="Thử tiếng Việt", phien="thu-may", tieu_de="Thử chữ có dấu: Ữ Ặ Ể Ỗ Đ", ket_thuc="Theo dõi để xem phần tiếp", nhac="chill", nhan_manh=["Ữ", "Ặ"], doan=[
-    dict(nhom=n["id"], tu=4, den=12, canh_tram=[dict(id=moi[0]["id"], tai=8.5, dai=2)]), dict(hinh="c01", tu=2, dai=2)]))
-assert ra.is_file(); dung.theo_nhac([str(T)], "thu-nhac", "vui", "1:1", 8); kho.tinh_trang(); print("THỬ MÁY: ĐẠT")
+_cc = _K5H / "Nguyễn Thử" / "CapCut" / "User Data" / "Projects" / "com.lveditor.draft"; _cc.mkdir(parents=True, exist_ok=True)
+nen.ghi(_cc / "root_meta_info.json", {"all_draft_store": [], "draft_ids": 0, "root_path": str(_cc)})
+os.environ["K5_CAPCUT_DIR"] = str(_cc)
+kh_thu = dict(ten="Thử tiếng Việt", phien="thu-may", tieu_de="Thử chữ có dấu: Ữ Ặ Ể Ỗ Đ", ket_thuc="Theo dõi để xem phần tiếp", nhac="chill", nhan_manh=["Ữ", "Ặ"], doan=[
+    dict(nhom=n["id"], tu=4, den=12, canh_tram=[dict(id=moi[0]["id"], tai=8.5, dai=2)]), dict(hinh="c01", tu=2, dai=2)])
+ra = dung.dung(kh_thu)
+assert ra.is_file()
+# Timeline phẳng + dự án CapCut tự tạo cuối lần dựng
+import capcut, contextlib, io, time as _t
+tl = nen.doc(ra.with_suffix(".timeline.json")); assert tl["hinh"] and all(Path(h["file"]).is_file() for h in tl["hinh"]), "timeline thiếu hình"
+assert tl["phu_de"] and tl["tieu_de"] and tl["ket_thuc"] and Path(tl["noi_tron"]).is_file(), f"timeline thiếu phần: {list(tl)}"
+du_an = [d for d in _cc.iterdir() if d.is_dir()]; assert len(du_an) == 1, f"CapCut: cần đúng 1 dự án, thấy {du_an}"
+for f in ("draft_info.json", "draft_info.json.bak", "template-2.tmp", "draft_meta_info.json", "Timelines/project.json"): json.loads((du_an[0] / f).read_text(encoding="utf-8"))
+_di = nen.doc(du_an[0] / "draft_info.json"); _loai = [t["type"] for t in _di["tracks"]]
+assert "video" in _loai and "text" in _loai and "audio" in _loai, _loai
+_loi = capcut.kiem(du_an[0]); assert not _loi, f"Dự án CapCut lỗi: {_loi}"
+assert nen.doc(_cc / "root_meta_info.json")["all_draft_store"][0]["draft_name"] == du_an[0].name
+_r2 = capcut.tao_du_an(ra); assert _r2["ten"] != du_an[0].name, "tên dự án trùng"
+os.environ["K5_CAPCUT_DIR"] = str(_K5H / "khong_co_capcut"); assert capcut.tim_thu_muc() is None
+_o = io.StringIO()
+with contextlib.redirect_stdout(_o): dung.tu_capcut(ra); _ma = capcut.main(str(ra))
+assert "chưa có CapCut" in _o.getvalue() and _ma == 1, _o.getvalue()
+print("CapCut: ĐẠT", du_an[0].name, "| ", len(_di["tracks"]), "track")
+# Cache theo khúc: dựng lại sau khi đổi 1 đoạn chỉ dựng khúc đổi
+kh_thu["doan"][1]["dai"] = 2.5; _t0 = _t.time(); _o = io.StringIO()
+with contextlib.redirect_stdout(_o): ra2 = dung.dung(kh_thu)
+_dong = [l for l in _o.getvalue().splitlines() if l.startswith("[CACHE]")]; print(_dong, f"{_t.time() - _t0:.1f}s")
+_x, _y = map(int, _dong[0].split()[3].split("/")); assert _y - _x == 1 and _x >= 1, _dong
+assert ra2.is_file(); dung.theo_nhac([str(T)], "thu-nhac", "vui", "1:1", 8); kho.tinh_trang(); print("THỬ MÁY: ĐẠT")

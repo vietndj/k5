@@ -18,20 +18,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubus
 
 ## Bộ cài đụng vào đâu
 - `~/.k5_studio`: Python riêng, ffmpeg, thư viện (khoảng 0,8 GB).
-- `~/.claude/skills/k5-*`: 7 kỹ năng cho Claude. Kỹ năng khác giữ nguyên.
+- `~/.claude/skills/k5-*`: 8 kỹ năng cho Claude. Kỹ năng khác giữ nguyên.
 - `~/K5_Studio`: video và kho cảnh của bạn. Gỡ bộ công cụ không xoá thư mục này.
 
 Gỡ: `~/.k5_studio/k5 go-bo`. Cập nhật: `~/.k5_studio/k5 cap-nhat`.
 
-## Bảy kỹ năng
+## Tám kỹ năng
 | Kỹ năng | Nói với Claude |
 |---|---|
 | k5-bat-dau | "bắt đầu", "cập nhật K5" |
 | k5-kho-canh-tram | "nhập kho từ link này", "tìm cảnh đang rót trà" |
-| k5-edit | "edit video này" |
+| k5-edit | "edit video này", "edit nhanh" (không lời: cắt theo hành động, khớp nhạc) |
 | k5-kich-ban | "viết cho tôi kịch bản về…" |
 | k5-trang-html | "làm trang web từ bài này" |
 | k5-gui | "gửi video lên Drive", "gửi Telegram" |
+| k5-capcut | "chuyển sang CapCut", "mở trong CapCut" |
 | k5-quay-9-canh | "quay gì ở chỗ này", gửi video 10 giây quanh chỗ làm |
 
 Google Drive, Telegram và GitHub chỉ được hỏi tới khi bạn dùng đúng việc cần chúng.

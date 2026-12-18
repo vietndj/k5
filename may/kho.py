@@ -755,6 +755,93 @@ def chon_doan(f, tt, toi_da=None, dai=4.0):
     return [(i / fps, L, v) for i, v in sorted(chon, key=lambda t: t[0])]
 
 
+# ───────── đo hành động (chuyển động của chủ thể, đã trừ chuyển động máy) ─────────
+_DONG_CACHE = {}
+NGUONG_IM = 5.0   # dưới mức này (% bề ngang khung mỗi giây) coi như đứng im
+
+
+def do_dong(f, tt=None):
+    """(fps, mảng năng lượng hành động theo thời gian). Phần tử i = chuyển động giữa khung i-1 và i,
+    tính bằng % bề ngang khung mỗi giây, đã trừ phần máy lia/rung. Lỗi thì trả None. Có cache theo file."""
+    import os
+    try:
+        st = os.stat(f); khoa = (str(f), st.st_mtime, st.st_size)
+    except OSError:
+        return None
+    if khoa in _DONG_CACHE: return _DONG_CACHE[khoa]
+    try:
+        import cv2
+        cv2.setNumThreads(2)
+        tt = tt or nen.xem(f)
+        dai = float(tt["dai"]); w0, h0 = int(tt["w"]), int(tt["h"])
+        fps = 10 if dai <= 150 else (6 if dai <= 600 else 3)
+        W = 192; H = max(2, int(round(W * h0 / max(1, w0) / 2)) * 2)
+        if H > 352: H = 352; W = max(2, int(round(H * w0 / max(1, h0) / 2)) * 2)
+        can = int(dai * fps * .8) * W * H; r = b""
+        if sys.platform == "darwin" and w0 * h0 >= 900000:   # Mac: giải mã bằng phần cứng, lỗi thì xuống phần mềm
+            for pf in ("nv12", "p010le"):
+                r = chay([FF, "-nostdin", "-v", "error", "-hwaccel", "videotoolbox", "-hwaccel_output_format", "videotoolbox_vld", "-i", str(f), "-an", "-sn",
+                          "-vf", f"fps={fps},scale_vt=w={W}:h={H},hwdownload,format={pf},format=gray", "-f", "rawvideo", "-"], kiem=False).stdout
+                if len(r) >= can: break
+        if len(r) < can:
+            r = chay([FF, "-nostdin", "-v", "error", "-threads", "0", "-i", str(f), "-an", "-sn",
+                      "-vf", f"fps={fps},scale={W}:{H}:flags=fast_bilinear,format=gray", "-f", "rawvideo", "-"], kiem=False).stdout
+        n = len(r) // (W * H)
+        if n < 3: _DONG_CACHE[khoa] = None; return None
+        a = np.frombuffer(r[:n * W * H], np.uint8).reshape(n, H, W)
+        # lưới điểm để ước lượng chuyển động máy (affine) từ trường flow
+        bx = max(4, W // 24); ys, xs = np.mgrid[bx // 2:H:bx, bx // 2:W:bx]
+        X = np.stack([xs.ravel(), ys.ravel(), np.ones(xs.size)], 1).astype(np.float64)
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        e = np.zeros(n, np.float32); trc = cv2.GaussianBlur(a[0], (3, 3), 0)
+        for i in range(1, n):
+            sau = cv2.GaussianBlur(a[i], (3, 3), 0)
+            fl = cv2.calcOpticalFlowFarneback(trc, sau, None, 0.5, 3, 13, 3, 5, 1.1, 0); trc = sau
+            V = fl[ys, xs].reshape(-1, 2).astype(np.float64)
+            # khớp affine 2 lượt: lượt 2 bỏ 35% điểm lệch nhiều nhất (thường là chủ thể đang động)
+            M, *_ = np.linalg.lstsq(X, V, rcond=None)
+            du = np.linalg.norm(V - X @ M, axis=1); giu = du <= np.percentile(du, 65)
+            if giu.sum() >= 6: M, *_ = np.linalg.lstsq(X[giu], V[giu], rcond=None)
+            mx = fl[..., 0] - (M[0, 0] * xx + M[1, 0] * yy + M[2, 0]); my = fl[..., 1] - (M[0, 1] * xx + M[1, 1] * yy + M[2, 1])
+            cl = np.sqrt(mx * mx + my * my)
+            # năng lượng = trung bình 8% điểm động mạnh nhất: bàn tay nhỏ vẫn hiện rõ, nhiễu toàn khung không thổi phồng
+            k = max(20, int(cl.size * .08)); e[i] = float(np.partition(cl.ravel(), -k)[-k:].mean()) * fps / W * 100
+        e[0] = e[1]
+        kq = (fps, e); _DONG_CACHE[khoa] = kq; return kq
+    except Exception as loi:
+        print("Không đo được chuyển động:", loi, flush=True); _DONG_CACHE[khoa] = None; return None
+
+
+def chon_hanh_dong(dong, fps, tu, den, dai, tranh=()):
+    """Trong cảnh [tu, den] chọn cửa sổ dài `dai` có hành động mạnh nhất.
+    Trả (giây vào, điểm hành động trung bình, tỉ lệ khung đứng im). `tranh`: các khoảng (a, b) không được chồng lên."""
+    e = np.convolve(np.asarray(dong, np.float64), np.ones(3) / 3, mode="same")
+    k = max(1, int(round(dai * fps)))
+    lo = int(np.ceil((tu + .1) * fps)); hi = int(np.floor((den - .1 - dai) * fps))
+    def _do(i):
+        w = e[i:i + k]
+        return (float(w.mean()), float((w < NGUONG_IM).mean())) if len(w) else (0.0, 1.0)
+    if hi < lo or lo >= len(e):
+        g = max(tu, (tu + den - dai) / 2); i = min(len(e) - 1, max(0, int(round(g * fps)))); return (g, *_do(i))
+    hi = min(hi, len(e) - k)
+    canh = e[lo:min(len(e), int((den - .1) * fps) + 1)]
+    if hi < lo or not len(canh) or canh.max() < NGUONG_IM:   # cảnh tĩnh hoàn toàn → lùi về giữa cảnh
+        g = max(tu, (tu + den - dai) / 2); i = min(len(e) - 1, max(0, int(round(g * fps)))); return (g, *_do(i))
+    tot = None
+    for i in range(lo, hi + 1):
+        t0 = i / fps
+        if any(t0 < b and t0 + dai > a for a, b in tranh): continue
+        w = e[i:i + k]; tb = w.mean(); dinh = w.max(); im = (w < NGUONG_IM).mean()
+        vao = e[i:i + 2].mean()                       # động tác phải đang chạy lúc vào
+        phat_vao = 1.0 if vao >= .5 * dinh else .55 + .45 * vao / max(1e-6, .5 * dinh)
+        phat_ra = 1.0 if e[i + k - 1] >= .25 * dinh else .9   # không kết thúc ở chỗ đã dừng hẳn
+        d = tb * (1 - .6 * im) * phat_vao * phat_ra
+        if tot is None or d > tot[0]: tot = (d, i)
+    if tot is None:
+        g = max(tu, (tu + den - dai) / 2); i = min(len(e) - 1, max(0, int(round(g * fps)))); return (g, *_do(i))
+    return (tot[1] / fps, *_do(tot[1]))
+
+
 def _hex(v): return np.packbits(v).tobytes().hex()
 def _bit(h): return np.unpackbits(np.frombuffer(bytes.fromhex(h), np.uint8)).astype(bool)
 

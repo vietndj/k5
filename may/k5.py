@@ -28,6 +28,7 @@ def main():
     x = c("xem-kho", "mở trang xem kho"); x.add_argument("--khong-mo", action="store_true")
     x = c("quet", "đọc footage, khớp các máy, bóc lời"); x.add_argument("nguon", nargs="+"); x.add_argument("--ten"); x.add_argument("--bo-nghe", choices=["base", "small", "medium", "large-v3-turbo"]); x.add_argument("--khong-loi", action="store_true")
     x = c("dung", "dựng theo ke_hoach.json"); x.add_argument("ke_hoach"); x.add_argument("--nhap", action="store_true", help="bản xem nhanh")
+    x = c("capcut", "tạo dự án CapCut từ video đã dựng"); x.add_argument("nguon", nargs="?", help="video, .timeline.json hoặc ke_hoach_*.json (bỏ trống: video mới nhất)"); x.add_argument("--ten")
     x = c("theo-nhac", "dựng không lời, cắt theo nhạc"); x.add_argument("nguon", nargs="+"); x.add_argument("--ten", default="theo-nhac"); x.add_argument("--mood", default="vui"); x.add_argument("--khung", default="9:16"); x.add_argument("--dai", type=float, default=25, help="giây")
     x = c("nhac", "gợi ý 8 bài nhạc hợp không khí"); x.add_argument("mo_ta", nargs="*", help="mô tả không khí"); x.add_argument("-n", type=int, default=8)
     x = c("ho-so", "xem hoặc sửa hồ sơ người dùng"); x.add_argument("cap", nargs="*", help="khoá=giá trị")
@@ -55,6 +56,7 @@ def main():
         import kho; f = kho.trang(); print(f); return 0 if a.khong_mo else mo(f)
     if a.l == "quet": import dung; dung.quet(a.nguon, a.ten, a.bo_nghe, a.khong_loi); return 0
     if a.l == "dung": import dung; dung.dung(a.ke_hoach, a.nhap); return 0
+    if a.l == "capcut": import capcut; return capcut.main(a.nguon, a.ten)
     if a.l == "theo-nhac":
         import dung; dung.theo_nhac(a.nguon, a.ten, a.mood, a.khung, a.dai); return 0
     if a.l == "nhac":
@@ -66,7 +68,7 @@ def main():
             k, _, v = x.partition("="); d[k] = v
             if k == "name": d["student_name"] = v
             if k == "thu_muc_lam_viec": g = nen.cau_hinh(); g[k] = str(Path(v).expanduser()); nen.ghi(nen.K5 / "config.json", g)
-            if k == "tu_gui_telegram": g = nen.cau_hinh(); g[k] = v.strip().lower() not in ("0", "false", "tat", "tắt", "khong", "không"); nen.ghi(nen.K5 / "config.json", g)
+            if k in ("tu_gui_telegram", "tu_capcut"): g = nen.cau_hinh(); g[k] = v.strip().lower() not in ("0", "false", "tat", "tắt", "khong", "không"); nen.ghi(nen.K5 / "config.json", g)
         if a.cap: nen.ghi(f, d)
         print(json.dumps(d, ensure_ascii=False, indent=1) if d else "Chưa có hồ sơ."); print("Thư mục làm việc:", nen.lam_viec()); return 0
     if a.l == "mo": return mo(Path(a.duong).expanduser() if a.duong else nen.lam_viec())
