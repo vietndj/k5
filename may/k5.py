@@ -34,10 +34,11 @@ def main():
     x = c("mo", "mở file hoặc thư mục"); x.add_argument("duong", nargs="?")
     x = c("sao-luu", "chép kho và video xong lên Google Drive"); x.add_argument("--video", action="store_true")
     c("noi-telegram", "nối bot Telegram qua trang trên máy"); c("ket-noi", "trang hướng dẫn nối Telegram, Google Drive, GitHub"); c("cap-nhat", "lấy bản mới"); c("go-bo", "gỡ bộ công cụ, giữ video")
-    for t, h in (("soat-loi", "soát từ sáo trong kịch bản"), ("soat-khung", "soát khung 8 khúc"), ("nen-ghi-am", "bóc file ghi âm"), ("kich-ban", "bộ kịch bản theo câu hỏi"), ("html", "xuất trang HTML"), ("gui", "gửi Drive/Telegram")):
+    for t, h in (("soat-loi", "soát từ sáo trong kịch bản"), ("soat-khung", "soát khung 8 khúc"), ("nen-ghi-am", "bóc file ghi âm"), ("kich-ban", "bộ kịch bản theo câu hỏi"), ("html", "xuất trang HTML"), ("gui", "gửi Drive/Telegram"), ("boi-canh", "soi bối cảnh từ video hoặc ảnh, chọn góc"), ("soat-9-canh", "soát bảng 9 cảnh quay")):
         x = c(t, h); x.add_argument("a", nargs=argparse.REMAINDER)
     bo = {"soat-loi": "kich_ban/scripts/verify_voice.py", "soat-khung": "kich_ban/scripts/soat_khung.py", "nen-ghi-am": "kich_ban/scripts/nen_bang_ghi_am.py",
-          "kich-ban": "kich_ban/scripts/kich_ban_hoc_gu.py", "html": "html/scripts/xuat_html_pages.py", "gui": "gui/scripts/drive_tele_helper.py"}
+          "kich-ban": "kich_ban/scripts/kich_ban_hoc_gu.py", "html": "html/scripts/xuat_html_pages.py", "gui": "gui/scripts/drive_tele_helper.py",
+          "boi-canh": "quay9/boi_canh.py", "soat-9-canh": "quay9/soat_9canh.py"}
     if len(sys.argv) > 1 and sys.argv[1] in bo: return con(bo[sys.argv[1]], *sys.argv[2:])
     a = p.parse_args()
     if not a.l: p.print_help(); return 0

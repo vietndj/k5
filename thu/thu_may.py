@@ -100,6 +100,16 @@ ra_os = dung.theo_nhac([str(oneshot)], "thu-nhac-oneshot", "vui", "9:16", 9)
 kh_os = nen.doc(nen.lam_viec() / "Phien" / f"ke_hoach_{ra_os.stem}.json")
 assert len({d["hinh"] for d in kh_os["doan"]}) >= 3, f"theo_nhac one-shot chưa lấy từ nhiều cảnh: {kh_os['doan']}"
 
+import subprocess as _sp
+bc = O / "bối cảnh"; r = _sp.run([sys.executable, str(Path(__file__).resolve().parents[1] / "may" / "k5.py"), "boi-canh", "--input", str(oneshot), "--out-dir", str(bc)], capture_output=True, text=True, encoding="utf-8")
+assert r.returncode == 0 and (bc / "location_sheet.jpg").is_file(), f"soi bối cảnh hỏng: {r.stderr[-800:]}"
+assert len(nen.doc(bc / "location_meta.json")["angles"]) >= 3, "soi bối cảnh chọn thiếu góc"
+_s = [dict(size=z, lens="2x", clock_h=h, role=ro, rules="Giờ Sáng Đường Tĩnh Động Vào", foreground="mép cửa" if i < 3 else "-") for i, (z, h, ro) in enumerate(
+    [("R", 12, "KHÔNG GIAN"), ("T", 2, "HÀNH ĐỘNG"), ("C", 4, "HÀNH ĐỘNG"), ("R", 1, "KHÔNG GIAN"), ("T", 3, "HÀNH ĐỘNG"), ("C", 5, "HÀNH ĐỘNG"), ("QV", 7, "KHÔNG GIAN"), ("T", 9, "HÀNH ĐỘNG"), ("C", 11, "HÀNH ĐỘNG")])]
+nen.ghi(bc / "9canh.json", dict(story_one_liner="thử", axis_180="quầy và cửa", shots=_s))
+r = _sp.run([sys.executable, str(Path(__file__).resolve().parents[1] / "may" / "k5.py"), "soat-9-canh", "--spec", str(bc / "9canh.json")], capture_output=True, text=True, encoding="utf-8")
+assert r.returncode == 0, f"soát 9 cảnh trượt bảng đúng: {r.stdout[-800:]} {r.stderr[-400:]}"
+print("Soi bối cảnh + soát 9 cảnh: ĐẠT")
 assert len(kho.so()["canh"]) == 0
 moi = kho.nhap([str(T / "may-b_01.mp4")]); assert moi, "nhập kho không ra cảnh nào"
 kho.gan_nhan({moi[0]["id"]: dict(mo_ta="hoa văn thử", loai="thử", hop_cau=["câu thử"])})
