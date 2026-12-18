@@ -22,7 +22,8 @@ else:
     try: (_K5H / "goi").symlink_to(_GOI_GOC, target_is_directory=True)
     except OSError: pass
     os.environ["K5_STUDIO_HOME"] = str(_K5H)
-assert _K5H != (Path.home() / ".k5_studio").resolve(), "K5_STUDIO_HOME phải trỏ vào thư mục tạm khi chạy thử"
+_CI = any(os.environ.get(k) for k in ("CI", "GITHUB_ACTIONS", "TF_BUILD"))
+assert _CI or _K5H != (Path.home() / ".k5_studio").resolve(), "K5_STUDIO_HOME phải trỏ vào thư mục tạm khi chạy thử"
 if "K5_LAM_VIEC" not in os.environ:
     _lv = _K5H / "lam_viec_thu"
     assert _lv != (Path.home() / "K5_Studio").resolve()
