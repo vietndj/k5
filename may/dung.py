@@ -577,13 +577,22 @@ def theo_nhac(nguon, ten, mood="vui", khung="9:16", dai=25):
     else:
         chon = [l[0] for l in ds if l][::max(1, len(tep) // can)]
     chon = sorted(chon, key=lambda z: (z[0], z[1]))[:can]
+    # Hai nhát liền nhau cùng một cảnh tách từ one shot = nhảy cóc trên cùng góc máy: gộp thành một nhát liền
+    gop = []
+    for z in chon:
+        tr = gop[-1] if gop else None
+        if tr and "@" in str(z[2]) and tr[0] == z[0] and tr[2] == z[2]:
+            den = next((sc["den"] for sc in canhs_all[z[0]] if sc.get("id") == z[2]), tr[1] + 2 * b)
+            gop[-1] = (tr[0], tr[1], tr[2], max(tr[3], min(2 * b, den - tr[1] - .05)))
+        else: gop.append(z)
+    chon = gop
     if len(chon) < 2: raise SystemExit("Footage chưa đủ đoạn nét để dựng theo nhạc. Thêm clip hoặc dùng lệnh quet rồi dung.")
     q = dict(ten=ten, clip=[dict(id=f"c{i + 1:02d}", may_quay="", canh=canhs_all[i], **t) for i, (_, t) in enumerate(tep)], nhom=[])
     ph = nen.lam_viec() / "Phien" / nen.ten_file(ten); ph.mkdir(parents=True, exist_ok=True); nen.ghi(ph / "quet.json", q)
     doan = []
     tich = 0.0
     for _, g, m_h, d_h in chon:
-        buoc = max(1, round(min(b, d_h) / p)) * p
+        buoc = max(1, round(min(2 * b, d_h) / p)) * p
         if buoc > d_h: buoc = d_h
         x = round(tich * FPS); y = round((tich + buoc) * FPS)
         if y - x >= round(.4 * FPS):
