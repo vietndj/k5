@@ -6,6 +6,12 @@ description: "Dựng video từ footage thô: một máy hoặc 2-4 máy quay c�
 
 Lệnh: `{{K5}}`. **Ra một bản xem được trước, hỏi sau.** Không hỏi kiểu dựng, thời lượng hay nhạc trước khi có bản đầu. Họ đã nói muốn gì thì làm theo đúng điều đó.
 
+**Lối tắt "edit nhanh":** người dùng gửi video không lời (quay một mạch chuỗi hoạt động: làm bánh, nấu, làm tóc, làm móng…) hoặc nói "edit nhanh" → bỏ qua bước 1–3, chạy ngay:
+```bash
+{{K5}} theo-nhac "<file hoặc thư mục>" --ten "<tên ngắn>"
+```
+Máy tự tách cảnh, mỗi cảnh giữ một nhát liền lúc tay đang làm, cắt đúng phách nhạc, khung dọc 9:16, không chèn chữ, rồi tạo luôn dự án CapCut "K5 <tên>" để đổi nhạc hay kéo nhát. Báo video dài bao nhiêu, mấy cảnh, tên nhạc, và nhắc mở CapCut nếu muốn chỉnh. Không tự thêm chữ trừ khi họ xin.
+
 ## 1. Đọc footage
 ```bash
 {{K5}} quet "<thư mục hoặc các file>" --ten "<tên ngắn>"
