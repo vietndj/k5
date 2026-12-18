@@ -150,4 +150,6 @@ kh_thu["doan"][1]["dai"] = 2.5; _t0 = _t.time(); _o = io.StringIO()
 with contextlib.redirect_stdout(_o): ra2 = dung.dung(kh_thu)
 _dong = [l for l in _o.getvalue().splitlines() if l.startswith("[CACHE]")]; print(_dong, f"{_t.time() - _t0:.1f}s")
 _x, _y = map(int, _dong[0].split()[3].split("/")); assert _y - _x == 1 and _x >= 1, _dong
-assert ra2.is_file(); dung.theo_nhac([str(T)], "thu-nhac", "vui", "1:1", 8); kho.tinh_trang(); print("THỬ MÁY: ĐẠT")
+assert ra2.is_file(); dung.theo_nhac([str(T)], "thu-nhac", "vui", "1:1", 8); kho.tinh_trang()
+_cn = subprocess.run([sys.executable, str(_GOI_GOC / "thu" / "thu_cap_nhat.py")]); assert _cn.returncode == 0, "thử tự cập nhật hỏng"
+print("THỬ MÁY: ĐẠT")

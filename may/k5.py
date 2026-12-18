@@ -17,7 +17,15 @@ def con(tep, *a):
     return subprocess.run([sys.executable, str(nen.GOI / "may" / tep), *map(str, a)], env=m).returncode
 
 
+def tu_cap_nhat():
+    """Mỗi ngày một lần lặng lẽ lấy bản mới từ GitHub (xem cai.tu_dong). Lỗi gì cũng bỏ qua."""
+    if len(sys.argv) > 1 and sys.argv[1] in ("cap-nhat", "go-bo", "-h", "--help"): return
+    try: import cai; cai.tu_dong()
+    except Exception: pass
+
+
 def main():
+    tu_cap_nhat()
     p = argparse.ArgumentParser(prog="k5"); s = p.add_subparsers(dest="l", metavar="lệnh")
     def c(t, h): return s.add_parser(t, help=h)
     c("kiem-tra", "tự kiểm máy")
@@ -68,7 +76,7 @@ def main():
             k, _, v = x.partition("="); d[k] = v
             if k == "name": d["student_name"] = v
             if k == "thu_muc_lam_viec": g = nen.cau_hinh(); g[k] = str(Path(v).expanduser()); nen.ghi(nen.K5 / "config.json", g)
-            if k in ("tu_gui_telegram", "tu_capcut"): g = nen.cau_hinh(); g[k] = v.strip().lower() not in ("0", "false", "tat", "tắt", "khong", "không"); nen.ghi(nen.K5 / "config.json", g)
+            if k in ("tu_gui_telegram", "tu_capcut", "tu_cap_nhat"): g = nen.cau_hinh(); g[k] = v.strip().lower() not in ("0", "false", "tat", "tắt", "khong", "không"); nen.ghi(nen.K5 / "config.json", g)
         if a.cap: nen.ghi(f, d)
         print(json.dumps(d, ensure_ascii=False, indent=1) if d else "Chưa có hồ sơ."); print("Thư mục làm việc:", nen.lam_viec()); return 0
     if a.l == "mo": return mo(Path(a.duong).expanduser() if a.duong else nen.lam_viec())

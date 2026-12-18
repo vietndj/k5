@@ -21,7 +21,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubus
 - `~/.claude/skills/k5-*`: 8 kỹ năng cho Claude. Kỹ năng khác giữ nguyên.
 - `~/K5_Studio`: video và kho cảnh của bạn. Gỡ bộ công cụ không xoá thư mục này.
 
-Gỡ: `~/.k5_studio/k5 go-bo`. Cập nhật: `~/.k5_studio/k5 cap-nhat`.
+Gỡ: `~/.k5_studio/k5 go-bo`. Cập nhật: tự lấy bản mới mỗi ngày một lần khi dùng; muốn lấy ngay thì `~/.k5_studio/k5 cap-nhat`, tắt tự cập nhật bằng `~/.k5_studio/k5 ho-so tu_cap_nhat=tat`. Kỹ năng bạn tự sửa được cất bản cũ ở `~/.k5_studio/sao_luu_ky_nang/` trước khi thay.
 
 ## Tám kỹ năng
 | Kỹ năng | Nói với Claude |

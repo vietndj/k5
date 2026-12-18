@@ -31,5 +31,6 @@ Lệnh K5 trên máy này: `{{K5}}` (chạy qua Bash, kể cả trên Windows). 
 
 ## Việc máy
 - Kiểm máy: `{{K5}} kiem-tra`. Có mục HỎNG thì chạy `{{K5}} cap-nhat` rồi kiểm lại.
+- Bản mới: K5 tự kiểm mỗi ngày một lần khi chạy lệnh, có bản mới thì tự đổi, kỹ năng cũng tự thay (kỹ năng nào họ tự sửa thì bản cũ được cất ở `~/.k5_studio/sao_luu_ky_nang/` trước). Muốn lấy ngay: `{{K5}} cap-nhat`. Tắt tự cập nhật: `{{K5}} ho-so tu_cap_nhat=tat`, bật lại `=bat`.
 - Mở thư mục video, kịch bản, kho: `{{K5}} mo`. Đổi chỗ lưu sang ổ khác: `{{K5}} ho-so thu_muc_lam_viec="D:/K5_Studio"`.
 - Gỡ: `{{K5}} go-bo`, video và kho vẫn giữ nguyên.
