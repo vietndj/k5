@@ -81,6 +81,9 @@ def lenh_tat():
 def _bam(b: bytes) -> str: return hashlib.sha256(b).hexdigest()
 
 
+DA_BO = ("k5-quay-9-canh",)  # kỹ năng từng phát hành rồi bỏ
+
+
 def ky_nang():
     """Chỉ ghi các thư mục k5-*. Kỹ năng khác của người dùng không bị đụng tới.
     Người dùng tự sửa file nào trong k5-* (khác cả bản máy cài lần trước lẫn bản mới) thì chép cả thư mục ra sao_luu_ky_nang trước khi thay."""
@@ -115,6 +118,16 @@ def ky_nang():
         for r, b in ban.items():
             f = dich / r; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b)
         moi_so[d.name] = {r: _bam(b) for r, b in ban.items()}; ten.append(d.name)
+    # Kỹ năng K5 đã bỏ khỏi gói: gỡ khỏi máy (chỗ người dùng tự sửa thì cất ra sao_luu_ky_nang trước)
+    for ten_cu in sorted(set(da_cai) | set(DA_BO)):
+        dich = SKILL / ten_cu
+        if not ten_cu.startswith("k5-") or ten_cu in moi_so or not dich.exists(): continue
+        if dich.is_symlink(): dich.unlink(); continue
+        cu = da_cai.get(ten_cu, {})
+        if any(f.is_file() and _bam(f.read_bytes()) != cu.get(f.relative_to(dich).as_posix()) for f in dich.rglob("*") if "__pycache__" not in f.parts):
+            cat = K5 / "sao_luu_ky_nang" / luc / ten_cu; shutil.copytree(dich, cat, dirs_exist_ok=True)
+            print(f"  Kỹ năng {ten_cu} đã bỏ khỏi gói, bản bạn tự sửa cất ở {cat}")
+        shutil.rmtree(dich)
     try: so.parent.mkdir(parents=True, exist_ok=True); so.write_text(json.dumps(moi_so, indent=1), encoding="utf-8")
     except OSError: pass
     return ten

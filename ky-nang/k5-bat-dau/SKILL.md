@@ -18,15 +18,14 @@ Lệnh K5 trên máy này: `{{K5}}` (chạy qua Bash, kể cả trên Windows). 
      - **Telegram:** dựng xong video là máy tự gửi về điện thoại để xem và đăng ngay.
      - **Google Drive:** tự sao lưu video đã dựng, kịch bản và kho cảnh trám lên mạng, hỏng máy vẫn còn.
      - **GitHub:** biến kịch bản, bảng giá hay tài liệu thành một đường link trang web gửi khách xem trên điện thoại.
-   - Hỏi họ muốn bắt đầu việc gì trước: **dựng video** (kéo file/thư mục vừa quay vào), **nhập video cũ** vào kho cảnh trám (gửi thư mục trên máy hoặc link kênh TikTok, YouTube, Facebook), hay **viết kịch bản** (kể vài ý hoặc gửi file ghi âm). Chưa biết quay gì thì gửi một video ngắn quay quanh chỗ làm, máy lên bài quay 9 cảnh.
-3. Họ chọn việc nào hoặc gửi gì thì làm thẳng việc đó theo kỹ năng `k5-edit`, `k5-kho-canh-tram`, `k5-kich-ban` hoặc `k5-quay-9-canh`.
+   - Hỏi họ muốn bắt đầu việc gì trước: **dựng video** (kéo file/thư mục vừa quay vào), **nhập video cũ** vào kho cảnh trám (gửi thư mục trên máy hoặc link kênh TikTok, YouTube, Facebook), hay **viết kịch bản** (kể vài ý hoặc gửi file ghi âm).
+3. Họ chọn việc nào hoặc gửi gì thì làm thẳng việc đó theo kỹ năng `k5-edit`, `k5-kho-canh-tram` hoặc `k5-kich-ban`.
 4. Xong lô video đầu tiên, tự đoán **nghề** và **cách xưng hô** từ hình và lời nói, lưu bằng `{{K5}} ho-so industry="…" pronoun="mình - mọi người"`. Tên thì lấy nếu họ tự xưng trong video, không thì hỏi đúng một câu: "Mình gọi bạn là gì?" rồi lưu `name="…"`.
 
 ## Câu hỏi thêm, dùng khi họ chưa biết bắt đầu từ đâu (mỗi lần một câu)
 - "Bạn vừa quay xong cái gì chưa dựng không?" → `k5-edit` (dựng xong, máy có CapCut thì tự có dự án CapCut để sửa tay: `k5-capcut`)
 - "Tuần này khách hỏi bạn câu gì nhiều nhất?" → `k5-kich-ban`, ra nháp ngay từ câu trả lời
 - "Kênh nào của bạn đang có nhiều video nhất?" → xin link, `k5-kho-canh-tram`
-- "Chỗ bạn làm việc có góc nào đẹp không? Quay mình 10 giây gửi đây" → `k5-quay-9-canh`
 - "Bạn hay đăng ở đâu: TikTok, Facebook hay YouTube?" → chọn khung dọc hay ngang
 
 ## Việc máy
