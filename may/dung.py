@@ -59,7 +59,8 @@ def quet(nguon, ten=None, bo_nghe=None, khong_loi=False):
     if hong: print("Bỏ qua file không đọc được:", ", ".join(hong))
     print("Dò các cảnh bên trong từng file...", flush=True)
     with ThreadPoolExecutor(3) as e:
-        for c, cs in zip(clip, e.map(lambda c: kho.tach_canh(c["file"], c, c["id"]), clip)): c["canh"] = cs
+        for c, (cs, od) in zip(clip, e.map(lambda c: (kho.tach_canh(c["file"], c, c["id"]), kho.khoang_on_dinh(c["file"], c)), clip)):
+            c["canh"] = cs; c["on_dinh"] = od
 
     def am(c):
         if not c["tieng"]: return None
@@ -125,6 +126,8 @@ def quet(nguon, ten=None, bo_nghe=None, khong_loi=False):
             if len(theo[k].get("canh", ())) > 1:
                 o_k = n["clip"][k]
                 dong.append("  Cảnh " + k + ": " + ", ".join(f"{sc['id']} [{o_k + sc['tu']:.2f}-{o_k + sc['den']:.2f}s]" for sc in theo[k]["canh"]))
+            if theo[k].get("on_dinh"):
+                dong.append("  Khoảng máy yên " + k + ": " + ", ".join(f"[{w['tu']:.2f}-{w['den']:.2f}s]" for w in theo[k]["on_dinh"]))
         dong += [f"[{a:.2f}-{b:.2f}] {t}" for t, a, b in _cau(n["chu"])] or ["(không có lời nói)"]
     nen.ghi(ph / "quet.json", dict(ten=ten, luc=datetime.now().isoformat(timespec="seconds"), clip=clip, nhom=ra))
     (ph / "loi.txt").write_text("\n".join(dong).strip(), encoding="utf-8")
@@ -237,15 +240,33 @@ def dung(kh_file, nhap=False):
                 if sc["tu"] - .06 <= g < sc["den"] - .06: return min(c["dai"], sc["den"]) - .04
         return c["dai"] - .05
 
+    la_khong_loi = all(bool(d.get("hinh")) and not d.get("nhom") for d in kh["doan"])
+    moc_truoc_file = {}
     for so_d, d in enumerate(kh["doan"]):
         dau_doan = vt
         tam_d = _kiem_tam(d["tam"], f"Đoạn {so_d + 1}") if "tam" in d else None
         if d.get("hinh"):
-            ma_h = str(d["hinh"]); c, g, _ = nguon(ma_h); g = float(d.get("tu", g))
+            ma_h = str(d["hinh"]); c, g, la_kho = nguon(ma_h); g = float(d.get("tu", g))
             tran = _tran_canh(c, g, "@" in ma_h or (len(c.get("canh") or ()) > 1 and "den" not in d))
             muon_dai = float(d["dai"]) if d.get("dai") else (float(d["den"]) - g if "den" in d else min(4.0, tran - g))
             dai = min(muon_dai, tran - g)
             if dai < .3: raise SystemExit(f"Đoạn {so_d + 1}: clip {d['hinh']} không đủ dài.")
+            if la_khong_loi:
+                if not la_kho and not kh.get("cho_phep_lia") and not d.get("cho_phep_lia"):
+                    wins_c = c["on_dinh"] if "on_dinh" in c else kho.khoang_on_dinh(c["file"], c)
+                    if wins_c and not any(g >= w["tu"] - .05 and g + dai <= w["den"] + .05 for w in wins_c):
+                        w_tot = max(wins_c, key=lambda w: min(g + dai, w["den"]) - max(g, w["tu"]))
+                        a_g, b_g = max(g, w_tot["tu"]), min(g + dai, w_tot["den"])
+                        if b_g - a_g >= 1.2 - 1e-6:
+                            g, dai = a_g, b_g - a_g
+                        else:
+                            goi_y = ", ".join(f"[{w['tu']:.2f}-{w['den']:.2f}s]" for w in wins_c)
+                            raise SystemExit(f"Đoạn {so_d + 1} (G6): {d['hinh']} [{g:.2f}-{g + dai:.2f}s] rơi vào vùng đặt/bê máy. Khoảng máy yên dùng được: {goi_y}.")
+                f_goc = str(Path(c["file"]).resolve())
+                if not kh.get("cho_phep_dao") and not d.get("cho_phep_dao"):
+                    if f_goc in moc_truoc_file and g < moc_truoc_file[f_goc] - .05:
+                        raise SystemExit(f"Đoạn {so_d + 1} (G7): {d['hinh']} nhảy lùi thời gian ({g:.2f}s < {moc_truoc_file[f_goc]:.2f}s). Giữ thứ tự thời gian gốc hoặc đặt 'cho_phep_dao': true.")
+                moc_truoc_file[f_goc] = g
             n = round(dai * FPS); nen_hinh.append([vt, n, d["hinh"], g, 1.0, tam_d])
             if d.get("giu_tieng"): loi.append((vt, n, c["file"], g, .5))
             vt += n; continue
@@ -392,8 +413,14 @@ def dung(kh_file, nhap=False):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes((np.clip(g, -1, 1) * 32767).astype("<i2").tobytes())
     # nhạc
     nhac = None; ten_nhac = ""
-    if kh.get("nhac", "nhe") not in (None, False, "", "khong"):
-        nhac, ten_nhac = lay_nhac(kh.get("nhac", "focus"), tong / FPS, ten); ten_nhac = kh.get("ten_nhac") or ten_nhac
+    kh_nhac = kh.get("nhac", "auto")
+    if kh_nhac not in (None, False, "", "khong"):
+        if str(kh_nhac).strip().lower() in ("auto", "tu_dong", "tu-dong"):
+            dai_noi = sum(n / FPS for _, n, *_ in loi) if co_noi else 0.0
+            mood_nhac = _doan_khong_khi_loi(chu_ra, dai_noi) if (chu_ra or co_noi) else "am"
+        else:
+            mood_nhac = kh_nhac
+        nhac, ten_nhac = lay_nhac(mood_nhac, tong / FPS, ten); ten_nhac = kh.get("ten_nhac") or ten_nhac
     # chữ
     ve, hop, cum_pd = _chu(kh, chu_ra, W, H, tong)
     td, pdy, pdh = hop
@@ -494,6 +521,57 @@ def _canh_kho(c):
     return _CK[c["id"]]
 
 
+_TU_KHOA_KHONG_KHI = {
+    "vui": (
+        "tuyệt vời", "hào hứng", "vui", "thích lắm", "ngon", "thơm", "bánh", "pha trà",
+        "chanh vàng", "mứt", "cà phê", "món ăn", "nấu ăn", "tươi", "rực rỡ", "bùng nổ",
+        "chúc mừng", "năng lượng", "hấp dẫn", "thời trang", "du lịch",
+    ),
+    "am": (
+        "spa", "thẩm mỹ", "làn da", "chăm sóc", "trị liệu", "massage", "dưỡng da", "nha khoa",
+        "mỹ phẩm", "chân thành", "gia đình", "con cái", "bình yên", "nhẹ nhàng", "cảm ơn",
+        "yêu thương", "ấm áp", "tự tay", "kỷ niệm", "gần gũi", "thư giãn",
+    ),
+    "kich-tinh": (
+        "cảnh báo", "sai lầm", "mất tiền", "nguy hiểm", "cạm bẫy", "thất bại",
+        "khủng hoảng", "đừng bao giờ", "trả giá", "vỡ nợ", "lừa đảo", "cẩn thận",
+    ),
+    "ket": (
+        "tâm sự", "buồn", "cô đơn", "vất vả", "đêm khuya", "mệt mỏi", "ngày xưa",
+        "nhớ lại", "nước mắt", "chữa lành", "biến cố", "vượt qua", "hành trình",
+    ),
+    "focus": (
+        "chiến lược", "hệ thống", "quy trình", "doanh thu", "khách hàng", "công nghệ",
+        "thuật toán", "dữ liệu", "phân tích", "kịch bản", "câu lệnh", "tối ưu",
+        "hiệu suất", "kinh doanh", "vận hành", "chuyên gia", "bất động sản", "căn hộ", "tài chính",
+    ),
+}
+
+
+def _doan_khong_khi_loi(chu_ra, dai_noi=0.0):
+    """Tự đoán cảm xúc nhạc từ lời thoại đã bóc và tốc độ nói (chữ/giây)."""
+    if isinstance(chu_ra, str):
+        ds_tu = chu_ra.split()
+    else:
+        ds_tu = [str(x[0] if isinstance(x, (list, tuple)) else x).strip() for x in (chu_ra or [])]
+        ds_tu = [w for w in ds_tu if w]
+    txt = unicodedata.normalize("NFC", " ".join(ds_tu)).lower()
+    diem = {}
+    for kk, kws in _TU_KHOA_KHONG_KHI.items():
+        d = sum((2 if " " in kw else 1) for kw in kws if kw in txt)
+        if d > 0: diem[kk] = d
+    if diem:
+        tot = max(diem, key=lambda k: (diem[k], k in ("vui", "focus")))
+        if diem[tot] >= 2: return tot
+    so_tu = len(txt.split())
+    if so_tu > 0 and dai_noi and float(dai_noi) > 0.5:
+        wps = so_tu / float(dai_noi)
+        if wps >= 3.6: return "vui"
+        if wps <= 2.2: return "am"
+    if diem: return max(diem, key=lambda k: diem[k])
+    return "focus" if so_tu > 0 else "am"
+
+
 def lay_nhac(mood, dai, hat):
     """Đường dẫn file nhạc và tên bài. mood là tên không khí hoặc file nhạc của người dùng."""
     if Path(str(mood)).suffix:
@@ -534,71 +612,92 @@ def theo_nhac(nguon, ten, mood="vui", khung="9:16", dai=25):
 
     def _lay_tu_file(idx_ft):
         idx, (f, t) = idx_ft; ma = f"c{idx + 1:02d}"
-        with ThreadPoolExecutor(1) as ex_d:   # đo chuyển động song song với tách cảnh
-            fut = ex_d.submit(kho.do_dong, str(f), t)
+        with ThreadPoolExecutor(2) as ex_d:
+            fut_d = ex_d.submit(kho.do_dong, str(f), t)
+            fut_w = ex_d.submit(kho.khoang_on_dinh, str(f), t)
             cs = kho.tach_canh(str(f), t, ma)
-            try: dd = fut.result()
+            try: dd = fut_d.result()
             except Exception: dd = None
-        if len(cs) >= 2:
-            hop = [sc for sc in cs if sc["den"] - sc["tu"] >= max(.65, min(b * .55, 1.2))]
-            if len(hop) >= 2:
-                try:
-                    # Cắt theo hành động: mỗi cảnh lấy cửa sổ động mạnh nhất, vào lúc động tác đang chạy
-                    if not dd: raise ValueError("không có số đo chuyển động")
-                    fd, e = dd; vong1, vong2 = [], []
-                    for sc in hop:
-                        L = min(b, sc["den"] - sc["tu"] - .05)
-                        g, hd, im = kho.chon_hanh_dong(e, fd, sc["tu"], sc["den"], L)
-                        vong1.append([g, sc["id"], L, hd, sc["net"], im])
-                        if sc["den"] - sc["tu"] >= 2 * b + .4:
-                            g2, hd2, im2 = kho.chon_hanh_dong(e, fd, sc["tu"], sc["den"], b, tranh=[(g - .2, g + L + .2)])
-                            if abs(g2 - g) >= L + .1: vong2.append([g2, sc["id"], b, hd2, sc["net"], im2])
-                    mh = max(z[3] for z in vong1 + vong2) or 1.0; mn = max(z[4] for z in vong1 + vong2) or 1.0
-                    for z in vong1 + vong2: z.append(z[3] / mh + .3 * z[4] / mn)   # xếp hạng: hành động + 0,3 độ nét
-                    uu = sorted(vong1, key=lambda z: -z[6])[:moi]
-                    if len(uu) < moi and vong2: uu += sorted(vong2, key=lambda z: -z[6])[:moi - len(uu)]
-                    for z in uu: diem_hd[(z[1], round(z[0], 2))] = (z[3], z[5])
-                    return cs, [(idx, z[0], z[1], z[2]) for z in sorted(uu, key=lambda z: z[0])]
-                except Exception as loi:
-                    print("Không chọn được theo hành động, chọn theo độ nét:", loi, flush=True)
-                # Cách cũ: ưu tiên mỗi cảnh 1 đoạn gần đầu cảnh, xếp theo độ nét
-                vong1 = [(sc["tu"] + min(.12, max(0.0, (sc["den"] - sc["tu"] - b) * .2)), sc["id"], min(b, sc["den"] - sc["tu"] - .05), sc["net"]) for sc in hop]
-                vong2 = [(sc["tu"] + b + .2, sc["id"], b, sc["net"]) for sc in hop if sc["den"] - sc["tu"] >= 2 * b + .4]
-                uu = sorted(vong1, key=lambda z: -z[3])[:moi]
-                if len(uu) < moi and vong2: uu += sorted(vong2, key=lambda z: -z[3])[:moi - len(uu)]
-                return cs, [(idx, g, m_h, d_h) for g, m_h, d_h, _ in sorted(uu, key=lambda z: z[0])]
+            try: wins = fut_w.result()
+            except Exception: wins = []
+        ng_min = max(.75, min(b * .55, 1.15))
+        khung_sach = []   # [(tu_s, den_s, ma_h, net_s, tran_w)] — mỗi khoảng máy yên tối đa 1 nhát cắt
+        da_ma = set()
+        for w in wins:
+            sc_tot = max(cs, key=lambda sc: min(sc["den"], w["den"]) - max(sc["tu"], w["tu"])) if cs else None
+            if sc_tot is not None:
+                a_s, b_s = max(sc_tot["tu"], w["tu"]), min(sc_tot["den"], w["den"])
+                net_s = sc_tot.get("net", 100.0)
+                m_h = sc_tot["id"] if (len(cs) >= 2 and sc_tot["id"] not in da_ma) else (ma if len(wins) == 1 and len(cs) < 2 else f"{ma}@{a_s:.2f}")
+            else:
+                a_s, b_s, net_s, m_h = w["tu"], w["den"], 100.0, (ma if len(wins) == 1 else f"{ma}@{w['tu']:.2f}")
+            if b_s - a_s >= ng_min:
+                da_ma.add(m_h); khung_sach.append((a_s, b_s, m_h, net_s, w["den"]))
+        if not khung_sach and len(cs) >= 2:
+            for sc in cs:
+                L_sc = sc["den"] - sc["tu"]
+                le_d = (.4 if L_sc >= 4.0 else .08 * L_sc) if sc["tu"] > .05 else 0.0
+                le_c = (.8 if L_sc >= 4.0 else .08 * L_sc) if sc["den"] < t["dai"] - .05 else 0.0
+                a_s, b_s = sc["tu"] + le_d, sc["den"] - le_c
+                if b_s - a_s >= max(.65, min(b * .55, 1.15)):
+                    khung_sach.append((a_s, b_s, sc["id"], sc.get("net", 100.0), b_s))
+        if khung_sach and (len(khung_sach) >= 2 or len(tep) >= 2):
+            try:
+                if not dd: raise ValueError("không có số đo chuyển động")
+                fd, e = dd; vong1 = []
+                for a_s, b_s, m_h, net_s, tran_w in khung_sach:
+                    L = min(b, max(.4, b_s - a_s - .02))
+                    g, hd, im = kho.chon_hanh_dong(e, fd, a_s, b_s, L)
+                    g = min(max(a_s, g), max(a_s, tran_w - L))
+                    vong1.append([g, m_h, L, hd, net_s, im, tran_w])
+                mh = max(z[3] for z in vong1) or 1.0; mn = max(z[4] for z in vong1) or 1.0
+                for z in vong1: z.append(z[3] / mh + .3 * z[4] / mn)
+                uu = sorted(vong1, key=lambda z: -z[7])[:moi]
+                for z in uu: diem_hd[(z[1], round(z[0], 2))] = (z[3], z[5])
+                return cs, wins, [(idx, z[0], z[1], z[2], z[6]) for z in sorted(uu, key=lambda z: z[0])]
+            except Exception as loi:
+                print("Không chọn được theo hành động, chọn theo độ nét:", loi, flush=True)
+            vong1 = [(a_s + min(.12, max(0.0, (b_s - a_s - b) * .2)), m_h, min(b, max(.4, b_s - a_s - .02)), net_s, tran_w)
+                     for a_s, b_s, m_h, net_s, tran_w in khung_sach]
+            uu = sorted(vong1, key=lambda z: -z[3])[:moi]
+            return cs, wins, [(idx, g, m_h, d_h, tw) for g, m_h, d_h, _, tw in sorted(uu, key=lambda z: z[0])]
+        if wins:
+            a_s, b_s, m_h, _, tran_w = khung_sach[0] if khung_sach else (wins[0]["tu"], wins[0]["den"], ma, 100.0, wins[0]["den"])
+            L = min(b, max(.4, b_s - a_s - .02)); g = a_s + max(0.0, (b_s - a_s - L) * .3)
+            return cs, wins, [(idx, g, m_h, L, tran_w)]
         ds_d = kho.chon_doan(str(f), t, moi, b + .15)
-        return cs, [(idx, d[0], ma, b) for d in ds_d]
+        return cs, wins, [(idx, d[0], ma, b, min(float(t["dai"]) - .05, d[0] + 2 * b)) for d in ds_d]
 
     with ThreadPoolExecutor(2) as e: ket = list(e.map(_lay_tu_file, enumerate(tep)))
-    canhs_all = [cs for cs, _ in ket]; ds = [l for _, l in ket]
+    canhs_all = [cs for cs, _, _ in ket]; wins_all = [ws for _, ws, _ in ket]; ds = [l for _, _, l in ket]
     if len(tep) <= can:
         chon = [d for l in ds for d in l[:math.ceil(can / len(tep))]]
     else:
         chon = [l[0] for l in ds if l][::max(1, len(tep) // can)]
     chon = sorted(chon, key=lambda z: (z[0], z[1]))[:can]
-    # Hai nhát liền nhau cùng một cảnh tách từ one shot = nhảy cóc trên cùng góc máy: gộp thành một nhát liền
     gop = []
     for z in chon:
         tr = gop[-1] if gop else None
         if tr and "@" in str(z[2]) and tr[0] == z[0] and tr[2] == z[2]:
-            den = next((sc["den"] for sc in canhs_all[z[0]] if sc.get("id") == z[2]), tr[1] + 2 * b)
-            gop[-1] = (tr[0], tr[1], tr[2], max(tr[3], min(2 * b, den - tr[1] - .05)))
+            gop[-1] = (tr[0], tr[1], tr[2], max(tr[3], min(2 * b, tr[4] - tr[1])), tr[4])
         else: gop.append(z)
     chon = gop
     if len(chon) < 2: raise SystemExit("Footage chưa đủ đoạn nét để dựng theo nhạc. Thêm clip hoặc dùng lệnh quet rồi dung.")
-    q = dict(ten=ten, clip=[dict(id=f"c{i + 1:02d}", may_quay="", canh=canhs_all[i], **t) for i, (_, t) in enumerate(tep)], nhom=[])
+    q = dict(ten=ten, clip=[dict(id=f"c{i + 1:02d}", may_quay="", canh=canhs_all[i], on_dinh=wins_all[i], **t) for i, (_, t) in enumerate(tep)], nhom=[])
     ph = nen.lam_viec() / "Phien" / nen.ten_file(ten); ph.mkdir(parents=True, exist_ok=True); nen.ghi(ph / "quet.json", q)
     doan = []
     tich = 0.0
-    for _, g, m_h, d_h in chon:
-        buoc = max(1, round(min(2 * b, d_h) / p)) * p
-        if buoc > d_h: buoc = d_h
-        x = round(tich * FPS); y = round((tich + buoc) * FPS)
-        if y - x >= round(.4 * FPS):
-            doan.append(dict(hinh=m_h, tu=round(g, 2), dai=(y - x) / FPS)); tich += (y - x) / FPS
-            if (m_h, round(g, 2)) in diem_hd:
-                hd, im = diem_hd[(m_h, round(g, 2))]; print(f"  {m_h}  vào {g:.2f}s  hành động {hd:.1f}  đứng im {im:.0%}", flush=True)
+    for _, g, m_h, d_h, tran_w in chon:
+        tu_r = round(g, 2)
+        tran_dai = max(0.0, min(tran_w - g, tran_w - tu_r))
+        buoc = min(max(1, round(min(2 * b, d_h) / p)) * p, tran_dai)
+        so_khung = min(round((tich + buoc) * FPS) - round(tich * FPS), int(math.floor(tran_dai * FPS + 1e-6)))
+        if so_khung >= round(.4 * FPS):
+            dai_r = so_khung / FPS
+            doan.append(dict(hinh=m_h, tu=tu_r, dai=dai_r)); tich += dai_r
+            if (m_h, tu_r) in diem_hd:
+                hd, im = diem_hd[(m_h, tu_r)]; print(f"  {m_h}  vào {g:.2f}s  hành động {hd:.1f}  đứng im {im:.0%}", flush=True)
+    if not doan: raise SystemExit("Footage chưa đủ đoạn ổn định để dựng theo nhạc.")
     kh = dict(ten=ten, phien=str(ph), khung=khung, nhac=str(nhac) if nhac else "khong", ten_nhac=tn, nhac_tu=round(o, 3), phu_de=False, doan=doan)
     return dung(kh)
 

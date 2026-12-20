@@ -23,7 +23,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubus
 
 Gỡ: `~/.k5_studio/k5 go-bo`. Cập nhật: tự lấy bản mới mỗi ngày một lần khi dùng; muốn lấy ngay thì `~/.k5_studio/k5 cap-nhat`, tắt tự cập nhật bằng `~/.k5_studio/k5 ho-so tu_cap_nhat=tat`. Kỹ năng bạn tự sửa được cất bản cũ ở `~/.k5_studio/sao_luu_ky_nang/` trước khi thay.
 
-## Tám kỹ năng
+## Bảy kỹ năng
 | Kỹ năng | Nói với Claude |
 |---|---|
 | k5-bat-dau | "bắt đầu", "cập nhật K5" |

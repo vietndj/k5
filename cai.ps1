@@ -12,7 +12,7 @@ Write-Host '[1/4] Downloading K5 toolkit...'
 $new = "$K5\goi_moi"
 if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $new | Out-Null
-if (Test-Path -LiteralPath $src) { Copy-Item -Path (Join-Path $src '*') -Destination $new -Recurse -Force }
+if (Test-Path -LiteralPath $src) { Get-ChildItem -LiteralPath $src -Force | Where-Object { $_.Name -ne '.git' } | Copy-Item -Destination $new -Recurse -Force }
 else {
   $zip = "$K5\goi.zip"
   Invoke-WebRequest -UseBasicParsing -Uri $src -OutFile $zip

@@ -842,6 +842,81 @@ def chon_hanh_dong(dong, fps, tu, den, dai, tranh=()):
     return (tot[1] / fps, *_do(tot[1]))
 
 
+# ───────── đo khoảng máy đứng yên (cắt bỏ khúc đặt máy & người đứng dậy bê máy) ─────────
+_ON_DINH_CACHE = {}
+
+
+def _dich_khung(a, b, win):
+    fa = np.fft.fft2((a - a.mean()) * win)
+    fb = np.fft.fft2((b - b.mean()) * win)
+    r = fa * np.conj(fb); r /= np.abs(r) + 1e-9
+    c = np.abs(np.fft.ifft2(r))
+    y, x = np.unravel_index(np.argmax(c), c.shape)
+    if y > a.shape[0] // 2: y -= a.shape[0]
+    if x > a.shape[1] // 2: x -= a.shape[1]
+    return float(np.hypot(x, y))
+
+
+def khoang_on_dinh(f, tt=None):
+    """Danh sách khoảng máy đứng yên [{'tu', 'den', 'tho': [a, b]}], đã trừ lề đặt máy (0.6s) và đứng dậy bê máy (1.5s)."""
+    import os
+    try:
+        st = os.stat(f); khoa = (str(f), st.st_mtime, st.st_size)
+    except OSError:
+        return []
+    if khoa in _ON_DINH_CACHE: return _ON_DINH_CACHE[khoa]
+    try:
+        tt = tt or nen.xem(f)
+        if not tt or float(tt["dai"]) < 1.2:
+            _ON_DINH_CACHE[khoa] = []; return []
+        dur = float(tt["dai"]); w0, h0 = int(tt["w"]), int(tt["h"])
+        fps_m = 8.0; W = 96; hh = max(16, int(round(W * h0 / max(1, w0) / 2)) * 2)
+        r = chay([FF, "-nostdin", "-v", "error", "-i", str(f), "-an", "-sn",
+                  "-vf", f"fps=8,scale={W}:{hh}:flags=area,format=gray", "-f", "rawvideo", "-"], kiem=False).stdout
+        n = len(r) // (W * hh)
+        if n < 4:
+            _ON_DINH_CACHE[khoa] = []; return []
+        fr = np.frombuffer(r[:n * W * hh], np.uint8).reshape(n, hh, W).astype(np.float32)
+        win = np.outer(np.hanning(hh), np.hanning(W))
+        shifts = [0.0] + [_dich_khung(fr[i - 1], fr[i], win) for i in range(1, n)]
+        diffs = [0.0] + [float(np.abs(fr[i] - fr[i - 1]).mean()) for i in range(1, n)]
+        moving = np.array([(s > 0.9) or (d > 40.0) for s, d in zip(shifts, diffs)], dtype=bool)
+        k = moving.copy()
+        for i in range(1, len(k) - 1):
+            if moving[i] and not moving[i - 1] and not moving[i + 1] and shifts[i] < 3.0 and diffs[i] <= 40.0:
+                k[i] = False
+        grow = k.copy()
+        grow[1:] |= k[:-1]; grow[:-1] |= k[1:]
+        dt = 1.0 / fps_m; raw_wins, i = [], 0
+        while i < len(grow):
+            if grow[i]: i += 1; continue
+            j = i
+            while j < len(grow) and not grow[j]: j += 1
+            raw_wins.append((i * dt, min(dur, j * dt)))
+            i = j
+        wins = []
+        for a, b in raw_wins:
+            L = b - a
+            a2 = a + ((0.6 if L >= 5.0 else 0.1 * L) if a > 0.05 else 0.0)
+            b2 = b - ((1.5 if L >= 5.0 else 0.1 * L) if b < dur - 0.05 else 0.0)
+            if b2 - a2 >= 1.2 - 1e-6:
+                wins.append({"tu": round(a2, 2), "den": round(b2, 2), "tho": [round(a, 2), round(b, 2)]})
+        _ON_DINH_CACHE[khoa] = wins
+        return wins
+    except Exception:
+        _ON_DINH_CACHE[khoa] = []; return []
+
+
+def kiem_on_dinh(f, tu, den, tt=None):
+    """None nếu [tu, den] nằm gọn trong 1 khoảng máy đứng yên; ngược lại trả câu báo khoảng dùng được."""
+    wins = khoang_on_dinh(f, tt)
+    for w in wins:
+        if tu >= w["tu"] - 0.05 and den <= w["den"] + 0.05:
+            return None
+    goi_y = ", ".join(f"[{w['tu']:.2f}-{w['den']:.2f}s]" for w in wins) or "không có"
+    return f"[{tu:.2f}-{den:.2f}s] chạm đoạn máy di chuyển / đặt nhấc máy. Khoảng máy yên: {goi_y}"
+
+
 def _hex(v): return np.packbits(v).tobytes().hex()
 def _bit(h): return np.unpackbits(np.frombuffer(bytes.fromhex(h), np.uint8)).astype(bool)
 

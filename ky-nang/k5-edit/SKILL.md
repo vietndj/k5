@@ -10,14 +10,14 @@ Lệnh: `{{K5}}`. **Ra một bản xem được trước, hỏi sau.** Không h�
 ```bash
 {{K5}} theo-nhac "<file hoặc thư mục>" --ten "<tên ngắn>"
 ```
-Máy tự tách cảnh, mỗi cảnh giữ một nhát liền lúc tay đang làm, cắt đúng phách nhạc, khung dọc 9:16, không chèn chữ, rồi tạo luôn dự án CapCut "K5 <tên>" để đổi nhạc hay kéo nhát. Báo video dài bao nhiêu, mấy cảnh, tên nhạc, và nhắc mở CapCut nếu muốn chỉnh. Không tự thêm chữ trừ khi họ xin.
+Máy tự đo khoảng máy đứng yên để cắt bỏ khúc vừa đặt máy và 1,5 giây cuối lúc người đứng dậy tiến tới bê máy; mỗi góc máy yên chỉ giữ một nhát liền lúc tay đang làm (không cắt đôi một góc tĩnh thành nhiều nhát giật), giữ đúng thứ tự thời gian gốc, cắt khớp phách nhạc, khung dọc 9:16, không chèn chữ, rồi tạo luôn dự án CapCut "K5 <tên>" để đổi nhạc hay kéo nhát. Báo video dài bao nhiêu, mấy cảnh, tên nhạc, và nhắc mở CapCut nếu muốn chỉnh. Không tự thêm chữ trừ khi họ xin.
 
 ## 1. Đọc footage
 ```bash
 {{K5}} quet "<thư mục hoặc các file>" --ten "<tên ngắn>"
 ```
 Chạy nền nếu nhiều clip. Máy tự khớp các máy quay theo tiếng (không cần giờ máy đúng), gom thành nhóm `n1, n2…`, bóc lời, làm lưới ảnh. Xong thì:
-- Đọc `loi.txt`: lời nói có mốc giây theo từng nhóm (và danh sách các cảnh nếu một file có nhiều cảnh bên trong).
+- Đọc `loi.txt`: lời nói có mốc giây theo từng nhóm, danh sách các cảnh nếu một file có nhiều cảnh bên trong, và dòng `Khoảng máy yên cXX: [tu-den s]` (vùng máy đã đặt cố định, sạch khúc đặt và nhấc máy).
 - Xem hết các `luoi_*.jpg`: clip một cảnh là một ô bốn khung (`c01…`); clip quay liền nhiều cảnh (cắt cứng hoặc lia máy nhanh) được tách thành **ô riêng cho từng cảnh** với nhãn gọi được ngay dạng `c01@12.40` kèm độ dài. Ghi nhớ cảnh nào là người nói, cảnh nào là cảnh trám đẹp, cảnh nào rung/nhoè/hỏng để bỏ.
 - Lời bóc sai nhiều thì quét lại với `--bo-nghe medium`.
 
@@ -47,7 +47,7 @@ Viết `ke_hoach.json` vào thư mục phiên:
 - `canh_tram.tai`: mốc giây **trong nhóm** lúc lời đó vang lên. `c07@12` là clip c07 từ giây 12. `ct…` là cảnh trong kho.
 - `hinh`: đoạn không lời, cho nhạc hoặc tiếng hiện trường chạy.
 - `tam`: `[x, y]` từ `0` đến `1` trên hình gốc sau khi đã xoay đúng chiều, tuỳ chọn cho mỗi `hinh` và mỗi mục `canh_tram` để đặt tâm vùng cắt. Cảnh không có mặt thì nhìn khung hình, ghi tâm hành động chính; cảnh có mặt mà hành động mới là chính (tay đang làm) cũng ghi; không chắc thì bỏ trống.
-- `nhac`: chọn bài hợp không khí bằng `{{K5}} nhac "<mô tả không khí>"` (in 8 bài gồm mã, tên, nhịp BPM, độ dài) rồi điền **mã bài** vào `"nhac"` (link chết máy tự sang bài kế); hoặc ghi tên không khí (`focus`, `chill`, `epic`, `vui`), đường dẫn file nhạc của họ, hoặc `khong`.
+- `nhac`: bỏ trống (hoặc ghi `"auto"`) để máy tự đoán không khí nhạc từ lời thoại và nhịp nói; hoặc chọn bài bằng `{{K5}} nhac "<mô tả không khí>"` (in 8 bài gồm mã, tên, nhịp BPM, độ dài) rồi điền **mã bài** vào `"nhac"` (link chết máy tự sang bài kế); hoặc ghi tên không khí (`focus`, `chill`, `epic`, `vui`), đường dẫn file nhạc của họ, hoặc `khong`. Máy tự tránh lặp lại bài nhạc đã dùng trong cùng ngày.
 - `sac`: `tu_nhien`, `am`, `lanh`, `dam`, `den_trang`.
 - `sua_chu`: soát chính tả phụ đề, nhất là tên riêng và từ nghề. Chỉ sửa chữ nghe sai, không đổi lời.
 - `tieu_de` (mở đầu): câu móc 4 đến 9 chữ, nói đúng điều người xem được, không giật tít sai. Thẻ trượt vào ở giây đầu, hiện `tieu_de_giay` giây (mặc định 3.2) rồi mờ đi. Viết đủ dấu tiếng Việt.
@@ -56,9 +56,9 @@ Viết `ke_hoach.json` vào thư mục phiên:
 - `phu_de`: false nếu không cần chữ. `nghi_toi_da`: giây nghỉ tối đa giữa hai câu, mặc định 0.6.
 
 **Dựng từ một file one shot (nhiều cảnh quay liền trong 1 file):**
-- **Chọn cảnh & bỏ cảnh hỏng:** đọc các ô `c01@0.00`, `c01@12.40…` trên `luoi_*.jpg` và mốc `canh` trong `quet.json`. Cảnh nào nói vấp, hướng máy xuống đất, nhoè hay thừa thì bỏ hẳn không đưa vào `doan`.
+- **Chọn cảnh & bỏ cảnh hỏng:** đối chiếu các ô `c01@0.00`, `c01@12.40…` trên `luoi_*.jpg` với dòng `Khoảng máy yên` trong `loi.txt` (và `on_dinh` trong `quet.json`). Lưới ảnh chỉ lấy vài khung mẫu nên phải bám mốc `Khoảng máy yên` để không dính khúc đặt máy hay 1,5 giây cuối lúc người đứng dậy tiến tới bê máy. Bỏ hẳn cảnh nói vấp, hướng máy xuống đất, nhoè, cảnh người bước sát vào nhìn thẳng ống kính để tắt/nhấc máy, và khung trống sau khi người đã rời đi.
 - **Có lời:** đối chiếu mốc giây trong `loi.txt` với khoảng `[tu, den]` của từng cảnh để chọn các đoạn `{"nhom": "n1", "tu": …, "den": …}`. Sắp lại thứ tự các đoạn để mở bằng cảnh/câu đắt nhất (ví dụ đưa cảnh kết quả lên đầu rồi mới kể các bước); dùng các cảnh không lời đẹp khác trong chính file đó làm `canh_tram` (`{"id": "c01@35.20", "tai": …, "dai": 2.5}`).
-- **Không lời:** xếp các cảnh đẹp theo thứ tự muốn kể vào `doan` dạng `{"hinh": "c01@12.40", "dai": 2.5}` (gọi theo mã cảnh `c01@…`, máy tự giới hạn không chạy lấn sang cảnh kế), hoặc chạy nhanh `{{K5}} theo-nhac "<file>" --ten "<tên>" --mood vui`. Máy tự chọn trong từng cảnh đoạn có động tác rõ nhất, vào cảnh lúc tay hay vật đang chuyển động (không vào lúc đứng im), nhát cắt rơi đúng phách nhạc.
+- **Không lời:** chỉ lấy mốc nằm gọn trong `Khoảng máy yên`, mỗi góc máy cố định lấy tối đa một cảnh (không cắt vụn cùng một góc), xếp đúng thứ tự thời gian hành động trên cùng file vào `doan` dạng `{"hinh": "c01@12.40", "tu": 13.0, "dai": 2.5}` (cần đảo thứ tự mới thêm `"cho_phep_dao": true`, cần giữ cú lia máy chủ đích mới thêm `"cho_phep_lia": true`), hoặc chạy nhanh `{{K5}} theo-nhac "<file>" --ten "<tên>" --mood vui`. Máy tự chọn trong từng khoảng yên đoạn có động tác rõ nhất, vào cảnh lúc tay hay vật đang chuyển động, nhát cắt rơi đúng phách nhạc mà không tràn sang lúc bê máy.
 
 **Cảnh trám:** ba giây đầu để thấy mặt người nói, trừ khi cảnh trám mạnh hơn hẳn. Sau đó cứ 6 đến 12 giây một cảnh, dài 2 đến 4 giây, hình phải nói đúng điều đang nói. Tìm trong clip vừa quay trước, rồi `{{K5}} tim "<câu>" --chieu dọc`. Không có cảnh hợp thì để mặt người nói, không đắp cho có. Tránh cảnh "CÓ CHỮ".
 

@@ -20,6 +20,8 @@ Người dùng là người nói trước máy. Khách của họ là người x
 ## 3. Gạch đầu dòng bên dưới = ý chính
 - 2–3 gạch, mỗi gạch tối đa 12 chữ, dạng cụm chứ không phải câu thoại.
 - Chất liệu thật: con số, tên khách (nếu họ cho), cảnh, câu khách hay nói. Chỗ đang đoán gắn ⚠️, chỗ thiếu để `[điền: …]`.
+- **Góc nhìn là câu có người cãi lại được:** câu ai nghe cũng gật đầu mới chỉ là chủ đề, chưa phải góc nhìn để mở bài.
+- **Ví dụ lấy chuyện vừa gặp tuần này:** chọn việc sát chỗ làm hằng ngày, tránh chuyện mười năm trước hay cảnh giả định ngô nghê.
 
 ## 4. Khung bài 5 câu (bài giới thiệu dịch vụ, sản phẩm)
 1. **Thèm:** câu hỏi chạm cái khách muốn có nhất.

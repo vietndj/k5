@@ -101,6 +101,36 @@ ra_os = dung.theo_nhac([str(oneshot)], "thu-nhac-oneshot", "vui", "9:16", 9)
 kh_os = nen.doc(nen.lam_viec() / "Phien" / f"ke_hoach_{ra_os.stem}.json")
 assert len({d["hinh"] for d in kh_os["doan"]}) >= 3, f"theo_nhac one-shot chưa lấy từ nhiều cảnh: {kh_os['doan']}"
 
+# Ca giả lập: cảnh tĩnh A (6s) -> máy bị bê vung đi (1.5s) -> cảnh tĩnh B (6s)
+mau_bm = [
+    (6.0, "color=c=#dcd4c6:s=540x960:r=30,drawgrid=w=60:h=60:t=3:c=#8c8272,drawbox=x=50:y=140:w=160:h=220:c=#384c5e:t=fill,"
+          "drawbox=x=320:y=200:w=150:h=180:c=#6e5244:t=fill,drawbox=x='210+22*sin(6*t)':y='520+16*cos(5*t)':w=90:h=70:c=#c8926e:t=fill"),
+    (1.5, "color=c=#7a7062:s=1400x1200:r=30,drawgrid=w=70:h=70:t=5:c=#e8dfc8,drawbox=x=180:y=220:w=260:h=360:c=#26384a:t=fill,"
+          "drawbox=x=640:y=300:w=280:h=340:c=#8a4b38:t=fill,drawbox=x=1020:y=180:w=240:h=400:c=#3e5c48:t=fill,crop=540:960:x='40+520*t':y='80+70*sin(7*t)'"),
+    (6.0, "color=c=#28323c:s=540x960:r=30,drawgrid=w=72:h=72:t=3:c=#566472,drawbox=x=70:y=600:w=180:h=220:c=#d4a258:t=fill,"
+          "drawbox=x=300:y=150:w=170:h=240:c=#8c584c:t=fill,drawbox=x='190+24*cos(5*t)':y='400+18*sin(6*t)':w=100:h=76:c=#e0b088:t=fill"),
+]
+ds_bm_p = []
+for idx, (du, sr) in enumerate(mau_bm):
+    nf = round(du * 30); p_i = O / f"bm{idx}.mp4"
+    nen.chay([nen.FF, "-y", "-v", "error", "-f", "lavfi", "-i", sr, "-frames:v", nf, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", p_i])
+    ds_bm_p.append(p_i)
+(O / "ds_bm.txt").write_text("".join(f"file '{p_i.name}'\n" for p_i in ds_bm_p), encoding="ascii")
+be_may = O / "be_may.mp4"
+nen.chay([nen.FF, "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", "ds_bm.txt", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", be_may], cwd=O)
+for p_i in ds_bm_p: p_i.unlink()
+(O / "ds_bm.txt").unlink()
+ws_bm = kho.khoang_on_dinh(be_may)
+print("Khoảng máy yên be_may:", ws_bm)
+assert len(ws_bm) == 2 and ws_bm[0]["den"] <= 4.55 and ws_bm[1]["tu"] >= 8.05, f"Chưa trừ đủ lề trước/sau bê máy: {ws_bm}"
+assert kho.kiem_on_dinh(be_may, 1.0, 3.0) is None and kho.kiem_on_dinh(be_may, 5.2, 6.8) is not None
+ra_bm = dung.theo_nhac([str(be_may)], "thu-be-may", "vui", "9:16", 6)
+kh_bm = nen.doc(nen.lam_viec() / "Phien" / f"ke_hoach_{ra_bm.stem}.json")
+ds_bm = kh_bm["doan"]
+assert len(ds_bm) == 2, f"Mỗi khoảng máy yên chỉ lấy tối đa 1 nhát: {ds_bm}"
+assert all(d["tu"] + d["dai"] <= 4.55 or d["tu"] >= 8.05 for d in ds_bm), f"Lọt đoạn đặt/bê máy [4.5..8.1]: {ds_bm}"
+assert ds_bm[0]["tu"] < 4.55 and ds_bm[1]["tu"] >= 8.05, f"Sai thứ tự thời gian A -> B: {ds_bm}"
+
 assert len(kho.so()["canh"]) == 0
 moi = kho.nhap([str(T / "may-b_01.mp4")]); assert moi, "nhập kho không ra cảnh nào"
 kho.gan_nhan({moi[0]["id"]: dict(mo_ta="hoa văn thử", loai="thử", hop_cau=["câu thử"])})

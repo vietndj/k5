@@ -21,8 +21,9 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SKILL_ROOT = SCRIPT_DIR.parent
@@ -147,7 +148,7 @@ def inspect_catalogs() -> Dict[str, Any]:
     s_cat = load_sfx_catalog()
     offline_tracks = sorted(str(p.name) for p in OFFLINE_BGM_DIR.glob("*.mp3")) if OFFLINE_BGM_DIR.is_dir() else []
     return {
-        "ok": len(m_cat["tracks"]) > 0 and len(s_cat["items"]) > 0,
+        "ok": len(m_cat["tracks"]) > 0,
         "mode": "read_only",
         "music_count": len(m_cat["tracks"]),
         "sfx_count": len(s_cat["items"]),
@@ -249,10 +250,44 @@ def read_recent_music_ids(window: int = RECENT_HISTORY_WINDOW) -> List[str]:
     return recent
 
 
+def read_today_music_ids(day_prefix: str = "") -> Set[str]:
+    """Tập mã bài nhạc đã dùng trong cùng ngày YYYY-MM-DD (chống lặp bài trong ngày)."""
+    target_day = (day_prefix or datetime.now().strftime("%Y-%m-%d")).strip()[:10]
+    h_file = _history_file()
+    if not h_file.is_file():
+        return set()
+    used: Set[str] = set()
+    try:
+        for ln in h_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                obj = json.loads(ln)
+            except json.JSONDecodeError:
+                continue
+            mid = str(obj.get("music_id") or obj.get("id") or "").strip()
+            if not mid:
+                continue
+            rec_day = str(obj.get("day") or obj.get("date") or "").strip()[:10]
+            if not rec_day and obj.get("ts") is not None:
+                ts_val = obj.get("ts")
+                try:
+                    rec_day = datetime.fromtimestamp(float(ts_val)).strftime("%Y-%m-%d")
+                except (TypeError, ValueError, OSError):
+                    rec_day = str(ts_val).strip()[:10]
+            if rec_day == target_day:
+                used.add(mid)
+    except OSError:
+        return set()
+    return used
+
+
 def append_music_history(track: Dict[str, Any], mood: str = "", source: str = "readonly_catalog") -> None:
     h_file = _history_file()
     rec = {
         "ts": round(time.time(), 3),
+        "day": datetime.now().strftime("%Y-%m-%d"),
         "music_id": str(track.get("id") or ""),
         "title": str(track.get("title") or ""),
         "category": str(track.get("category") or ""),
@@ -313,13 +348,21 @@ def _fallback_offline_music(mood: str = "") -> Dict[str, Any]:
     cands = sorted(OFFLINE_BGM_DIR.glob("*.mp3")) if OFFLINE_BGM_DIR.is_dir() else []
     if not cands:
         raise RuntimeError("Mất mạng và không tìm thấy nhạc dự phòng trong assets/bgm_offline/")
+    today_ids = read_today_music_ids()
+    pool = [c for c in cands if f"offline_{c.stem}" not in today_ids] or cands
     q = (mood or "").lower()
-    picked = cands[0]
+    picked = pool[0]
     if "focus" in q or "chuyen" in q or "logic" in q:
-        for c in cands:
+        for c in pool:
             if "focus" in c.stem.lower():
                 picked = c
                 break
+    elif "chill" in q or "am" in q or "nhe" in q:
+        for c in pool:
+            if "chill" in c.stem.lower() or "calm" in c.stem.lower():
+                picked = c
+                break
+    append_music_history({"id": f"offline_{picked.stem}", "title": picked.stem, "category": "offline"}, mood=mood, source="offline_fallback")
     return {
         "music_id": f"offline_{picked.stem}",
         "music_title": picked.stem,
@@ -370,9 +413,12 @@ def tim_nhac(mo_ta: str = "", n: int = 8) -> List[Dict[str, Any]]:
     q_words = [w for w in q_kd.split() if len(w) > 1]
     q_pairs = set(zip(q_words, q_words[1:]))
     norm_mood = _doan_mood_tu_mo_ta(mo_ta)
+    today_ids = read_today_music_ids()
     recent = set(read_recent_music_ids(RECENT_HISTORY_WINDOW))
+    pool = [t for t in tracks if str(t.get("id") or "") not in today_ids]
+    use_tracks = pool if len(pool) >= n else tracks
     scored: List[Tuple[float, str, Dict[str, Any]]] = []
-    for t in tracks:
+    for t in use_tracks:
         tid = str(t.get("id") or "")
         base, _ = _score_music_track(t, norm_mood, "", 15.0, q_kd or "k5")
         van_ban = " ".join([
@@ -385,7 +431,9 @@ def tim_nhac(mo_ta: str = "", n: int = 8) -> List[Dict[str, Any]]:
         t_set = set(t_words)
         t_pairs = set(zip(t_words, t_words[1:]))
         khop = sum(5.5 for w in set(q_words) if w in t_set) + 9.0 * len(q_pairs & t_pairs)
-        if tid in recent:
+        if tid in today_ids:
+            khop -= 50.0
+        elif tid in recent:
             khop -= 4.0
         scored.append((base + khop, tid, t))
     scored.sort(key=lambda x: (-x[0], x[1]))
@@ -455,10 +503,16 @@ def select_and_fetch_music(
     else:
         norm_mood = MOOD_ALIASES.get(raw_mood, raw_mood if raw_mood in MOOD_RULES else _doan_mood_tu_mo_ta(raw_s))
 
+    today_ids = read_today_music_ids()
     recent_ids = set(read_recent_music_ids(RECENT_HISTORY_WINDOW))
-    fresh_pool = [t for t in tracks if str(t.get("id")) not in recent_ids] or tracks
+    blocked_ids = recent_ids | today_ids
+    fresh_pool = (
+        [t for t in tracks if str(t.get("id")) not in blocked_ids]
+        or [t for t in tracks if str(t.get("id")) not in today_ids]
+        or tracks
+    )
 
-    salt = seed_key or f"{int(time.time() // 3)}-{os.getpid()}-{len(recent_ids)}"
+    salt = seed_key or f"{int(time.time() // 3)}-{os.getpid()}-{len(blocked_ids)}"
     if ma_chon is None and " " in raw_s:
         uu_tien_tim = {str(t["id"]): (20.0 - idx) for idx, t in enumerate(tim_nhac(raw_s, n=16))}
     else:
@@ -508,11 +562,21 @@ def select_and_fetch_music(
             }
         errors.append(f"{mid}:{msg}")
 
-    # Nếu mất mạng nhưng trong cache đã có bài hợp lệ từ lần chạy trước -> ưu tiên dùng bài đã cache
+    # Nếu mất mạng nhưng trong cache đã có bài hợp lệ từ lần chạy trước -> ưu tiên bài chưa dùng hôm nay
     cached_ready = [
         t for t in ranked
-        if is_valid_cached_audio(cache_dir / f"{t['id']}.mp3", MIN_VALID_MUSIC_BYTES)
+        if str(t.get("id")) not in today_ids and is_valid_cached_audio(cache_dir / f"{t['id']}.mp3", MIN_VALID_MUSIC_BYTES)
     ]
+    if not cached_ready:
+        cached_ready = [
+            t for t in tracks
+            if str(t.get("id")) not in today_ids and is_valid_cached_audio(cache_dir / f"{t['id']}.mp3", MIN_VALID_MUSIC_BYTES)
+        ]
+    if not cached_ready:
+        cached_ready = [
+            t for t in ranked
+            if is_valid_cached_audio(cache_dir / f"{t['id']}.mp3", MIN_VALID_MUSIC_BYTES)
+        ]
     if not cached_ready:
         cached_ready = [
             t for t in tracks

@@ -95,12 +95,13 @@ def xem(f) -> dict:
         except ValueError: d = {}
         v = next((s for s in d.get("streams", []) if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")), None)
         if not v: return None
-        tag = {**d["format"].get("tags", {}), **v.get("tags", {})}
+        tag = {**d.get("format", {}).get("tags", {}), **v.get("tags", {})}
         xoay = int(float(next((x["rotation"] for x in v.get("side_data_list", []) if "rotation" in x), tag.get("rotate", 0)))) % 180
         a, b = (v.get("avg_frame_rate") or "30/1").split("/")
         fps = float(a) / float(b) if float(b or 0) else 30.0
-        dai = float(d["format"].get("duration") or v.get("duration") or 0)
+        dai = float(d.get("format", {}).get("duration") or v.get("duration") or 0)
         w, h, trc = v["width"], v["height"], v.get("color_transfer", "")
+        gamma = str(tag.get("com.dji.camera.ColorGammaSxS") or tag.get("com.apple.quicktime.color-gamma") or "").strip()
         tieng = any(s.get("codec_type") == "audio" for s in d["streams"])
         luc = tag.get("creation_time", "")
         may = " ".join(str(tag[k]) for k in tag if k.endswith((".make", ".model")))
@@ -113,6 +114,7 @@ def xem(f) -> dict:
         dai = int(g[1]) * 3600 + int(g[2]) * 60 + float(g[3]) if g else 0
         xoay = 90 if re.search(r"rotation of -?90", t) else 0
         trc = "arib-std-b67" if "arib-std-b67" in t else "smpte2084" if "smpte2084" in t else ""
+        gamma = (re.search(r"(?:ColorGammaSxS|color-gamma)\s*:\s*([^\r\n]+)", t) or ["", ""])[1].strip()
         tieng = "Audio:" in t; may = ""
         luc = (re.search(r"creation_time\s*:\s*(\S+)", t) or ["", ""])[1]
     if xoay: w, h = h, w
@@ -120,7 +122,7 @@ def xem(f) -> dict:
     try: moc = datetime.fromisoformat(luc.replace("Z", "+00:00")).timestamp()
     except ValueError: moc = 0
     if moc < 946684800 * 1.2: moc = f.stat().st_mtime - dai
-    return dict(file=str(f), dai=round(dai, 3), w=w, h=h, fps=round(fps, 3), trc=trc, tieng=tieng, luc=moc, may=may)
+    return dict(file=str(f), dai=round(dai, 3), w=w, h=h, fps=round(fps, 3), trc=trc, gamma=gamma, tieng=tieng, luc=moc, may=may)
 
 
 def khung(f, t, rong=640, cao=None):
@@ -155,11 +157,18 @@ def do_mat(anh):
 
 # ───────────────────── màu: mọi máy quay về cùng một nền, qua bảng tra .cube ─────────────────────
 def loai_mau(tt, anhs):
-    if tt["trc"] == "arib-std-b67": return "hlg"
-    if tt["trc"] == "smpte2084": return "pq"
+    trc = tt.get("trc", "")
+    if trc == "arib-std-b67": return "hlg"
+    if trc == "smpte2084": return "pq"
+    gm = str(tt.get("gamma") or "").lower()
+    if any(k in gm for k in ("d-log", "dlog", "s-log", "slog", "f-log", "v-log", "apple log")): return "nhat"
+    if any(k in gm for k in ("rec.709", "rec709", "normal")): return "thuong"
     x = np.concatenate([a.reshape(-1, 3)[::7] for a in anhs]).astype(float) / 255
     y = x @ [.2126, .7152, .0722]
-    lo, hi = np.percentile(y, [1, 99]); bao = np.percentile(x.max(1) - x.min(1), 80)
+    p5, p95 = np.percentile(y, [5, 95])
+    mx = x.max(1); s_mean = float(np.where(mx > 1e-6, (mx - x.min(1)) / np.maximum(mx, 1e-6), 0.0).mean())
+    if p95 - p5 >= .59 or s_mean >= .20: return "thuong"
+    lo, hi = np.percentile(y, [1, 99]); bao = np.percentile(mx - x.min(1), 80)
     return "nhat" if lo > .11 and hi < .86 and hi - lo < .66 and bao < .22 else "thuong"
 
 
@@ -213,7 +222,7 @@ def tinh_mau(loai, anhs):
     if len(xam) > 300: k = np.clip(xam.mean() / xam.mean(0), .93, 1.07)
     sat = 1.0
     if manh:
-        bao = np.percentile(z.max(1) - z.min(1), 80); sat = float(np.clip(.36 / max(bao, .05), 1.15, 2.0))
+        bao = np.percentile(z.max(1) - z.min(1), 80); sat = float(np.clip(.35 / max(bao, .05), 1.15, 1.58))
     return [round(float(v), 4) for v in (lo, hi, g, *k, sat)]
 
 
